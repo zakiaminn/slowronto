@@ -1,7 +1,7 @@
 # Code Created by: Zaki Amin Ahmad
 # December 23, 2026
 # compose.yaml
-# Runs Slowronto on an ARM64 server beside other projects
+# Runs Slowronto in Docker on an ARM64 server, the README says how
 
 services:
   slowronto:

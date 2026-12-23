@@ -3,7 +3,7 @@
 # replay_subway.exs
 # Plays a recording through the real delay code and lists every slow part it finds, next to the alerts from that time
 # It never asks the TTC for anything. Run it in server/, times at the end are optional:
-# mix run --no-start ../tools/replay_subway.exs ../recordings/2026-12-23-0617 07:00 08:00
+# mix run --no-start ../tools/replay_subway.exs ../recordings/<folder> 07:00 08:00
 
 defmodule ReplaySubway do
   # the same modules the site uses
