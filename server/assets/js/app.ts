@@ -1,12 +1,16 @@
 /* Code Created by: Zaki Amin Ahmad
  * December 23, 2026
  * app.ts
- * Where the browser code starts, it shows the live data as plain text until the map is built
+ * Where the browser code starts, it connects the map, the words and the live data
  */
 
+import type { CityMap } from "./city_map.ts"
 import { connect } from "./connection.ts"
+import { demoFrom, sayDelay } from "./demo.ts"
 import { nothingYet, sayFeed } from "./live_data.ts"
 import type { FeedName } from "./live_data.ts"
+import { MapView } from "./map_view.ts"
+import { wordmark } from "./wordmark.ts"
 
 // what people see for each feed
 const FEED_LABELS: Record<FeedName, string> = {
@@ -15,11 +19,19 @@ const FEED_LABELS: Record<FeedName, string> = {
   surface_vehicles: "Bus and streetcar locations",
   surface_trips: "Bus and streetcar arrivals",
 }
+// how long to wait before trying to load the map again, in milliseconds
+const TRY_AGAIN = 5000
+// how long the demo shows the normal map before the delay starts, in milliseconds
+const DEMO_WAIT = 1200
 
+// the made-up delay from the address, or null for the real map
+const demo = demoFrom(window.location.search)
 // the newest data
 let data = nothingYet()
 // true while the connection is open
 let connected = false
+// the map, once it is loaded
+let view: MapView | null = null
 
 // changes the words of one part of the page, only when they are different
 function setText(id: string, text: string): void {
@@ -47,6 +59,12 @@ function setList(id: string, texts: string[]): void {
   list.replaceChildren(...items)
 }
 
+// changes the sentence under the name, and what screen readers hear for the map
+function setHeadline(text: string): void {
+  setText("headline", text)
+  document.getElementById("map")?.setAttribute("aria-label", `Map of Toronto. ${text}`)
+}
+
 // shows how the connection and each feed are doing
 function showStatus(): void {
   // the time on this phone
@@ -72,8 +90,55 @@ function showData(): void {
   setText("vehicles", `${data.vehicles.length} buses and streetcars on the road`)
 }
 
+// gets the stations and tracks and starts the map
+async function loadMap(): Promise<void> {
+  // the drawing surface
+  const canvas = document.getElementById("map") as HTMLCanvasElement
+  try {
+    // ask our server
+    const answer = await fetch("/map.json")
+    // the server may still be getting its first schedule
+    if (!answer.ok) throw new Error(`the map answered with code ${answer.status}`)
+    // draw it
+    view = new MapView(canvas, (await answer.json()) as CityMap)
+  } catch (error) {
+    // write down why, tell the person and try again soon
+    console.warn("could not load the map", error)
+    setHeadline("The map is not ready yet. Trying again.")
+    setTimeout(loadMap, TRY_AGAIN)
+    return
+  }
+  // put the vehicles we already know on it
+  view.setVehicles(data.vehicles)
+  if (demo) {
+    // show the normal city first, then the delay
+    setHeadline("Everything is on schedule.")
+    setTimeout(() => startDemo(demo), DEMO_WAIT)
+  } else {
+    // we do not measure delays yet, so do not say that all is well
+    setHeadline("This is the normal map. Live delays are not measured yet.")
+  }
+}
+
+// plays the made-up delay
+function startDemo(stretches: NonNullable<typeof demo>): void {
+  // swell the city
+  view?.setDelays(stretches)
+  // say it in words
+  setHeadline(stretches.map(sayDelay).join(" "))
+  // stretch the name for the worst one
+  setText("wordmark", wordmark(Math.max(...stretches.map((stretch) => stretch.ratio))))
+}
+
+// say that a demo is made up before anything else shows
+if (demo) document.getElementById("made-up")?.removeAttribute("hidden")
+// start the map
+loadMap()
+
 // connect, and update the page each time something changes
 connect((newData, isConnected) => {
+  // only move the vehicles when there are new ones
+  if (newData.vehicles !== data.vehicles) view?.setVehicles(newData.vehicles)
   // keep the newest
   data = newData
   connected = isConnected

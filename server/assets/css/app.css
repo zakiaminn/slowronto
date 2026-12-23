@@ -1,23 +1,150 @@
 /* Code Created by: Zaki Amin Ahmad
  * December 23, 2026
  * app.css
- * The styles for the site, only the basics until the map is built
+ * The styles for the site, the map colours are in map_view.ts
  */
+
+/* the colours, named after what they are */
+:root {
+  /* the lake at night */
+  --lake: #0a1f29;
+  /* land outside the city */
+  --land: #12303a;
+  /* easy to read on both */
+  --text: #f3f6f0;
+  /* quieter words */
+  --quiet: #b4cbc6;
+}
 
 /* the whole page */
 body {
   /* no white border around the page */
   margin: 0;
-  /* the dark background */
-  background: #0d0e12;
-  /* light text that is easy to read on it */
-  color: #f4f4f0;
-  /* use the font the phone or computer already has */
-  font-family: system-ui, sans-serif;
+  /* the same dark as the lake, so the map runs into the details */
+  background: var(--lake);
+  color: var(--text);
+  /* round letters where the device has them, they suit a name full of o's */
+  font-family: ui-rounded, system-ui, sans-serif;
+  line-height: 1.5;
 }
 
-/* the main part of the page */
-main {
-  /* keep the words away from the edges */
-  padding: 24px;
+/* the map fills the screen, svh is the height with the phone's address bar showing */
+#screen {
+  position: relative;
+  height: 100svh;
+  min-height: 480px;
+  overflow: hidden;
+  background: var(--land);
+}
+
+/* the drawing covers all of it */
+#map {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* the name and the sentence sit on top of the map */
+#title {
+  position: absolute;
+  inset: 0 0 auto;
+  padding: 20px 20px 0;
+  /* let taps go through to the map */
+  pointer-events: none;
+}
+
+/* the name, small enough that 9 o's still fit on a phone */
+h1 {
+  margin: 0;
+  font-size: clamp(1.9rem, 9vw, 4.25rem);
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+
+/* the sentence under the name */
+#headline {
+  max-width: 34ch;
+  margin: 6px 0 0;
+  font-size: clamp(1.05rem, 2.2vw, 1.35rem);
+  line-height: 1.35;
+}
+
+/* the note that a delay is made up, dark on light so nobody misses it */
+#made-up {
+  width: fit-content;
+  margin: 8px 0 0;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: var(--text);
+  color: var(--lake);
+  font-weight: 600;
+}
+
+/* hidden has to win over the style above */
+#made-up[hidden] {
+  display: none;
+}
+
+/* links in the title can be tapped, and use the colour around them */
+#title a {
+  color: inherit;
+  pointer-events: auto;
+}
+
+/* the way down to the words */
+#more {
+  position: absolute;
+  bottom: 12px;
+  left: 12px;
+  /* big enough for a thumb */
+  padding: 12px 8px;
+  color: var(--text);
+}
+
+/* the words under the map */
+#details,
+footer {
+  max-width: 65ch;
+  padding: 12px 20px;
+}
+
+/* the headings in the details */
+h2 {
+  margin: 20px 0 4px;
+  font-size: 1.25rem;
+}
+
+/* lists line up with the rest of the words */
+ul {
+  margin: 0;
+  padding-left: 1.2em;
+}
+
+/* the small print */
+footer {
+  padding-bottom: 32px;
+  color: var(--quiet);
+  font-size: 0.9rem;
+}
+
+/* no extra gaps in the small print */
+footer p {
+  margin: 0;
+}
+
+/* a clear ring for people who use a keyboard */
+a:focus-visible {
+  outline: 3px solid var(--text);
+  outline-offset: 3px;
+}
+
+/* only for screen readers */
+.only-heard {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }

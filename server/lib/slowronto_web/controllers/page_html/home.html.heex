@@ -1,32 +1,55 @@
 <%!-- Code Created by: Zaki Amin Ahmad
 December 23, 2026
 home.html.heex
-The home page, it shows the live data as plain text until the map is built --%>
+The home page: the map fills the screen and the details are under it --%>
 
 <%!-- the main part of the page --%>
 <main>
-  <%!-- the name of the site --%>
-  <h1>Slowronto</h1>
-  <%!-- what it is and that it is not ready --%>
-  <p>A map of Toronto where distance is travel time. The map is not built yet.</p>
+  <%!-- the map with the name on top of it --%>
+  <section id="screen">
+    <%!-- map_view.ts draws on this, screen readers hear the label --%>
+    <canvas id="map" role="img" aria-label="Map of Toronto"></canvas>
+    <div id="title">
+      <%!-- screen readers always hear the first one, the second one stretches --%>
+      <h1>
+        <span class="only-heard">Slowronto</span>
+        <span id="wordmark" aria-hidden="true">Slowronto</span>
+      </h1>
+      <%!-- only for demos, so nobody thinks the delay is real --%>
+      <p id="made-up" hidden>This delay is made up. <a href="/">See the real map</a></p>
+      <%!-- one plain sentence about right now --%>
+      <p id="headline" role="status">Loading the map</p>
+    </div>
+    <%!-- a way down for people who want the words --%>
+    <a id="more" href="#details">Alerts and live data</a>
+  </section>
 
-  <%!-- how old the data is, app.ts fills this in --%>
-  <h2>Live data</h2>
-  <%!-- screen readers say it when the connection changes --%>
-  <p id="connection" role="status">Connecting</p>
-  <%!-- one line for each feed --%>
-  <ul>
-    <li id="subway_trips">Subway arrivals: no data yet</li>
-    <li id="subway_alerts">Subway alerts: no data yet</li>
-    <li id="surface_vehicles">Bus and streetcar locations: no data yet</li>
-    <li id="surface_trips">Bus and streetcar arrivals: no data yet</li>
-  </ul>
-  <%!-- how many vehicles we can see --%>
-  <p id="vehicles"></p>
+  <%!-- the same news in words --%>
+  <section id="details">
+    <%!-- what the TTC says is wrong --%>
+    <h2>Subway alerts</h2>
+    <ul id="alerts">
+      <li>Waiting for alerts</li>
+    </ul>
 
-  <%!-- what the TTC says is wrong --%>
-  <h2>Subway alerts</h2>
-  <ul id="alerts">
-    <li>Waiting for alerts</li>
-  </ul>
+    <%!-- how old the data is, app.ts fills this in --%>
+    <h2>Live data</h2>
+    <%!-- screen readers say it when the connection changes --%>
+    <p id="connection" role="status">Connecting</p>
+    <%!-- one line for each feed --%>
+    <ul>
+      <li id="subway_trips">Subway arrivals: no data yet</li>
+      <li id="subway_alerts">Subway alerts: no data yet</li>
+      <li id="surface_vehicles">Bus and streetcar locations: no data yet</li>
+      <li id="surface_trips">Bus and streetcar arrivals: no data yet</li>
+    </ul>
+    <%!-- how many vehicles we can see --%>
+    <p id="vehicles"></p>
+  </section>
 </main>
+
+<%!-- where the data comes from --%>
+<footer>
+  <p>Slowronto is not affiliated with the TTC.</p>
+  <p>Contains information licensed under the Open Government Licence – Toronto.</p>
+</footer>

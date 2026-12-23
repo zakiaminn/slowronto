@@ -12,7 +12,7 @@ defmodule SlowrontoWeb.PageControllerTest do
     # ask for the page
     conn = get(conn, ~p"/")
     # it should load and have our name on it
-    assert html_response(conn, 200) =~ "<h1>Slowronto</h1>"
+    assert html_response(conn, 200) =~ ~s(<span class="only-heard">Slowronto</span>)
   end
 
   # nobody logs in, so we should not leave anything in the browser
