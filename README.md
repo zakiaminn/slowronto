@@ -71,8 +71,8 @@ mix run --no-start ../tools/replay_subway.exs ../recordings/<folder>
 ## What it cannot tell yet
 
 - The subway feed has nothing useful for Lines 5 and 6. The site shows what the TTC alerts say about them, and otherwise says it cannot tell how they are doing.
-- Parts with no service were checked with a real alert. Slow parts were only tested with made-up delays in the real feed format, because the morning we recorded had no TTC alert for Lines 1, 2 or 4.
-- A delay shows up about 10 minutes after it starts and stays for about 10 minutes after it ends, because a train has to finish a trip before we know how long it took.
+- Parts with no service were checked with real alerts on Lines 2 and 5. Slow parts were checked with one real problem on Line 2, at Pape station on December 23, 2026. The site showed it two minutes before the TTC announced a closure. Lines 1 and 4 were only tested with made-up delays.
+- A delay shows up about 10 minutes after it starts and stays for 10 to 20 minutes after it ends, because a train has to finish a trip before we know how long it took.
 
 ## Credits
 
