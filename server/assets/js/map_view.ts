@@ -452,6 +452,7 @@ export class MapView {
     }
     // slow parts that touch share a station, and its name is only needed once
     const written = new Set<string>()
+    const nameFont = `600 ${13 * size}px ${FONT}`
     for (const { delay, spot, flat } of this.labels) {
       const { kind, from, to, minutes } = delay
       // the names at both ends, above the higher one and below the lower one
@@ -464,19 +465,21 @@ export class MapView {
         if (written.has(name)) continue
         written.add(name)
         const side = i === 0 ? -1 : 1
-        this.write(name, x, y + side * 14 * size, `600 ${13 * size}px ${FONT}`, COLOURS.text, width)
+        this.write(name, x, y + side * 14 * size, nameFont, COLOURS.text, width)
       }
       const { x, y } = this.place(spot)
       const words = kind === "no_service" ? "No service" : `${minutes} min slower`
       const font = `700 ${17 * size}px ${FONT}`
+      // half the width of the words, because they are written from their middle
+      const half = this.wide(words, font) / 2
       // under a flat track, or to the right of a steep one
       if (flat) {
-        this.write(words, x, y + 22 * size, font, COLOURS.hot, width)
+        // the name of the lower station is under it too, so go below that name when it is in the way
+        const low = ends.at(-1)
+        const crowded = low !== undefined && Math.abs(low.x - x) < half + this.wide(low.name, nameFont) / 2 + 8
+        this.write(words, x, crowded ? Math.max(y + 22 * size, low.y + 33 * size) : y + 22 * size, font, COLOURS.hot, width)
         continue
       }
-      // half the width of the words, because they are written from their middle
-      this.pen.font = font
-      const half = this.pen.measureText(words).width / 2
       this.write(words, x + half + 12 * size, y, font, COLOURS.hot, width)
     }
   }
@@ -505,14 +508,19 @@ export class MapView {
     this.write(name, x, y + side * 20 * size, `600 ${13 * size}px ${FONT}`, COLOURS.text, width)
   }
 
+  // says how wide some words are in a font, in pixels
+  private wide(words: string, font: string): number {
+    this.pen.font = font
+    return this.pen.measureText(words).width
+  }
+
   // writes centred words with a dark edge, and keeps them on the screen
   private write(words: string, x: number, y: number, font: string, colour: string, width: number): void {
     const { pen } = this
-    pen.font = font
+    // half the width of the words, plus a small gap
+    const half = this.wide(words, font) / 2 + 6
     pen.textAlign = "center"
     pen.textBaseline = "middle"
-    // half the width of the words, plus a small gap
-    const half = pen.measureText(words).width / 2 + 6
     const safeX = Math.min(width - half, Math.max(half, x))
     // the dark edge keeps the words readable on top of lines
     pen.strokeStyle = COLOURS.lake
