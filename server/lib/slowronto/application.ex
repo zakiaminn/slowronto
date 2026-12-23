@@ -28,8 +28,10 @@ defmodule Slowronto.Application do
       {Slowronto.Feeds.Supervisor, poll: Application.fetch_env!(:slowronto, :poll_feeds)},
       # looks for a new schedule every day
       {Slowronto.Schedule.Updater, enabled: Application.fetch_env!(:slowronto, :update_schedule)},
-      # the web server goes last so everything else is ready first
-      SlowrontoWeb.Endpoint
+      # the web server, it needs everything above to be ready
+      SlowrontoWeb.Endpoint,
+      # sends new data to every open browser, so it needs the web server first
+      SlowrontoWeb.LiveUpdates
     ]
 
     # if one part crashes, restart only that part

@@ -7,6 +7,9 @@ defmodule SlowrontoWeb.Endpoint do
   # make this the web server for our app
   use Phoenix.Endpoint, otp_app: :slowronto
 
+  # where browsers open their live connection
+  socket "/socket", SlowrontoWeb.BrowserSocket, websocket: true, longpoll: false
+
   # send files like the CSS and JavaScript straight from disk
   plug Plug.Static,
     at: "/",

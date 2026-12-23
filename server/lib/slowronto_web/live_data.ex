@@ -1,0 +1,77 @@
+# Code Created by: Zaki Amin Ahmad
+# December 23, 2026
+# live_data.ex
+# Builds the messages we send to browsers, kept small because most people are on phones
+
+defmodule SlowrontoWeb.LiveData do
+  # a shorter name for the live feeds
+  alias Slowronto.Feeds
+
+  # everything we know, for a browser that just joined
+  def everything(now \\ System.os_time(:second)) do
+    # put all the parts together
+    now |> ages() |> Map.merge(alerts(now)) |> Map.merge(vehicles())
+  end
+
+  # only what changed when one feed has new data, the ages always come along
+  def changed(feed, now \\ System.os_time(:second))
+  # new alerts
+  def changed(:subway_alerts, now), do: now |> ages() |> Map.merge(alerts(now))
+  # new bus and streetcar positions
+  def changed(:surface_vehicles, now), do: now |> ages() |> Map.merge(vehicles())
+  # browsers do not need the raw predictions, only how old they are
+  def changed(_feed, now), do: ages(now)
+
+  # how many seconds old each feed is, or nil if we never got it
+  # we send ages and not times because the clock on a phone can be wrong
+  defp ages(now) do
+    # take only the age from each status
+    ages = Map.new(Feeds.status(now), fn {feed, status} -> {feed, status.age_seconds} end)
+    # also say when the browser should start calling it old
+    %{ages: ages, old_after: Feeds.old_after()}
+  end
+
+  # the alerts that are active right now
+  defp alerts(now) do
+    %{
+      alerts:
+        for alert <- latest(:subway_alerts), active?(alert.periods, now) do
+          # the browser only needs these parts
+          Map.take(alert, [:id, :effect, :text, :lines])
+        end
+    }
+  end
+
+  # where each bus and streetcar is, as short lists like ["501", 43.6512, -79.3923]
+  defp vehicles do
+    %{
+      vehicles:
+        for %{line: line} = vehicle when line not in [nil, ""] <- latest(:surface_vehicles) do
+          # four decimals is about 10 metres, which is plenty for a city map
+          [line, Float.round(vehicle.lat, 4), Float.round(vehicle.lon, 4)]
+        end
+    }
+  end
+
+  # the last good data from a feed, or an empty list if there is none
+  defp latest(feed) do
+    # ask the feeds
+    case Feeds.latest(feed) do
+      # we have some
+      {:ok, data, _made_at} -> data
+      # we never got any
+      :none -> []
+    end
+  end
+
+  # an alert with no times is always active
+  defp active?([], _now), do: true
+
+  # check if now is inside any of its times
+  defp active?(periods, now) do
+    Enum.any?(periods, fn {first, last} ->
+      # a missing or zero time means there is no limit on that side
+      (first in [nil, 0] or first <= now) and (last in [nil, 0] or now <= last)
+    end)
+  end
+end

@@ -43,6 +43,9 @@ defmodule Slowronto.Feeds do
   # the settings for one feed
   def settings(feed), do: Map.fetch!(@feeds, feed)
 
+  # how many seconds until data is called old
+  def old_after, do: @old_after
+
   # asks to get a {:feed_updated, feed} message each time a feed has new data
   def subscribe, do: Phoenix.PubSub.subscribe(Slowronto.PubSub, @topic)
 
