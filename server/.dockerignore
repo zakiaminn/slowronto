@@ -1,0 +1,24 @@
+# Code Created by: Zaki Amin Ahmad
+# December 23, 2026
+# .dockerignore
+# Lists the files Docker should not copy, so builds stay small and nothing private gets in
+
+# leave out everything
+*
+
+# except what the build needs
+!assets
+!config
+!lib
+!priv
+!mix.exs
+!mix.lock
+
+# browser files that were built on this computer
+priv/static/assets
+priv/static/cache_manifest.json
+**/*.gz
+**/*-????????????????????????????????.*
+
+# mac folder files
+**/.DS_Store

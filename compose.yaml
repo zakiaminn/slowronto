@@ -1,0 +1,56 @@
+# Code Created by: Zaki Amin Ahmad
+# December 23, 2026
+# compose.yaml
+# Runs Slowronto on an ARM64 server beside other projects
+
+services:
+  slowronto:
+    # build it from the server folder
+    build: ./server
+    image: slowronto
+    # the server and new Macs are both ARM64
+    platform: linux/arm64
+    # start again after a crash or a reboot
+    restart: unless-stopped
+    # cleans up after finished programs inside the container
+    init: true
+    # only this machine can reach it, the Cloudflare Tunnel does the rest
+    ports:
+      - "127.0.0.1:${SLOWRONTO_PORT:-4000}:4000"
+    # these come from the .env file, and it will not start without them
+    environment:
+      PHX_HOST: ${PHX_HOST:?copy .env.example to .env and fill it in}
+      SECRET_KEY_BASE: ${SECRET_KEY_BASE:?copy .env.example to .env and fill it in}
+    # keeps the database when the container is replaced
+    volumes:
+      - data:/data
+    # it idles at about 180 MB, a new schedule needs about 600 MB for a few seconds
+    # and 1,000 people opening the site at once need about 1.2 GB, this has room for both
+    mem_limit: 3g
+    # each open browser needs one, and Erlang wastes memory when this is not set
+    ulimits:
+      nofile: 65536
+    # no extra powers, it only serves a website
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    # time to say goodbye to open browsers before it is stopped
+    stop_grace_period: 30s
+    # asks for the home page now and then
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:4000/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      # look more often while it starts
+      start_period: 30s
+      start_interval: 1s
+    # never fill the disk with logs
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+volumes:
+  # where the database lives
+  data:

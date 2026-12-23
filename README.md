@@ -1,0 +1,70 @@
+<!-- Code Created by: Zaki Amin Ahmad
+December 23, 2026
+README.md
+What Slowronto is, how to run it, and how to put it on a server -->
+
+# Slowronto
+
+A live map of Toronto where distance is travel time. When a subway line slows down, the city swells around the delay and the name stretches too.
+
+<img src="docs/demo.jpg" alt="The map on a phone. The city swells around Line 1 between Eglinton and Union, with a label that says 39 min slower and a note that the delay is made up." width="260">
+
+This picture is the demo at `/?demo=line1`. The site already shows live buses, streetcars, alerts and the next trains at each station. It does not measure real delays yet.
+
+## How it works
+
+- **Server:** Elixir and Phoenix, in `server/`. One process asks each TTC feed for news every 30 seconds and sends it to every open browser. Browsers never talk to the TTC.
+- **Schedule:** checked once a day and kept in SQLite. A new one is swapped in while the site keeps running.
+- **Map:** TypeScript and canvas, in `server/assets/`. The math that swells the city is in `js/warp.ts`.
+
+## Run it with Docker
+
+You need Docker on an ARM64 computer, like a new Mac. This makes a `.env` file with a new secret in it:
+
+```bash
+sed "s|^SECRET_KEY_BASE=.*|SECRET_KEY_BASE=$(openssl rand -base64 48)|" .env.example > .env
+```
+
+Build it and start it, then open http://localhost:4000:
+
+```bash
+docker compose up -d --build
+```
+
+The first start downloads the schedule, so the map takes a few seconds to show up. `docker compose logs -f` shows what it is doing and `docker compose down` stops it. The database is kept.
+
+Every running copy asks the TTC for data, so stop the ones you do not need.
+
+## Put it on a server
+
+1. Follow the steps above on the server, with `PHX_HOST` in `.env` set to the web address, like `slowronto.example.com`.
+2. If port 4000 is taken, change `SLOWRONTO_PORT` in `.env`.
+3. Point the Cloudflare Tunnel at `http://localhost:4000`. If the tunnel runs in Docker too, put both on the same Docker network and use `http://slowronto:4000`.
+
+Only the server itself can open that port, so the tunnel is the only way in. To update, run `git pull` and then the `docker compose up` command again. The site is gone for a few seconds.
+
+## Work on it
+
+You need Elixir 1.17 or newer, and Node 24 for the browser tests. Run these in `server/`. The first one is only needed once:
+
+```bash
+mix setup
+```
+
+```bash
+mix phx.server
+```
+
+This runs every check, and the tests never use the real feeds:
+
+```bash
+mix precommit
+```
+
+`tools/` has the Python scripts that record the feeds, check how good they are, and make the shape of the city.
+
+## Credits
+
+Slowronto is not affiliated with the TTC.
+
+Contains information licensed under the Open Government Licence – Toronto.

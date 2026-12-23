@@ -13,3 +13,5 @@
 __pycache__/
 # mac folder files
 .DS_Store
+# secrets for running the site
+.env
