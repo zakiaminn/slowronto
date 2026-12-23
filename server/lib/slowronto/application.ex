@@ -24,6 +24,8 @@ defmodule Slowronto.Application do
       {Phoenix.PubSub, name: Slowronto.PubSub},
       # runs one-time jobs, a job that crashes does not hurt anything else
       {Task.Supervisor, name: Slowronto.TaskSupervisor},
+      # one process for each live feed
+      {Slowronto.Feeds.Supervisor, poll: Application.fetch_env!(:slowronto, :poll_feeds)},
       # looks for a new schedule every day
       {Slowronto.Schedule.Updater, enabled: Application.fetch_env!(:slowronto, :update_schedule)},
       # the web server goes last so everything else is ready first
