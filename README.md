@@ -62,7 +62,7 @@ This runs every check, and the tests never use the real feeds:
 mix precommit
 ```
 
-`tools/` has the Python scripts that record the feeds, check how good they are, and make the shape of the city. This one plays a recording through the real delay code and lists every slow part it finds next to the alerts from that time. Run it in `server/` after the schedule is imported:
+`tools/` has the Python scripts that record the feeds, check how good they are, and make the shape of the city. They need the packages in `tools/requirements.txt`. This one plays a recording through the real delay code and lists every slow part it finds next to the alerts from that time. Run it in `server/` after the schedule is imported:
 
 ```bash
 mix run --no-start ../tools/replay_subway.exs ../recordings/<folder>
@@ -70,8 +70,8 @@ mix run --no-start ../tools/replay_subway.exs ../recordings/<folder>
 
 ## What it cannot tell yet
 
-- The subway feed has nothing useful for Lines 5 and 6, so the site says it cannot tell how they are doing.
-- It was tested with made-up delays in the real feed format. The morning we recorded had no TTC alert for Lines 1, 2 or 4, so no real delay has been confirmed yet.
+- The subway feed has nothing useful for Lines 5 and 6. The site shows what the TTC alerts say about them, and otherwise says it cannot tell how they are doing.
+- Parts with no service were checked with a real alert. Slow parts were only tested with made-up delays in the real feed format, because the morning we recorded had no TTC alert for Lines 1, 2 or 4.
 - A delay shows up about 10 minutes after it starts and stays for about 10 minutes after it ends, because a train has to finish a trip before we know how long it took.
 
 ## Credits
