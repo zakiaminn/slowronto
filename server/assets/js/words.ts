@@ -91,9 +91,14 @@ function sayNames(lines: string[]): string {
 
 // the one sentence under the name, it never says all is well when we do not know
 export function sayHeadline(data: LiveData, now: number): string {
-  // the most important delay
-  const [worst] = delaysNow(data, now)
-  if (worst) return sayDelay(worst)
+  // the most important delay comes first
+  const [worst, ...rest] = delaysNow(data, now)
+  if (worst) {
+    // other lines with a delay only get their name, so it stays one sentence
+    const others = [...new Set(rest.map(({ line }) => line))].filter((line) => line !== worst.line).sort()
+    if (others.length === 0) return sayDelay(worst)
+    return `${sayDelay(worst).slice(0, -1)}, and ${sayNames(others)} ${others.length === 1 ? "has" : "have"} problems too.`
+  }
   // we have not heard anything yet
   const age = ageNow(data, "subway_trips", now)
   if (age === null) return "Waiting for live subway data."

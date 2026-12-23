@@ -143,7 +143,13 @@ test("the sentence says the most important thing and never that all is well when
   const ages = known().ages
   // a delay with its minutes, and no service without any
   assert.equal(say({ delays: [SLOW] }), "Line 1 is 14 minutes slower than normal between Eglinton and Union.")
-  assert.equal(say({ delays: [NONE, SLOW] }), "Line 2 has no service between Jane and Kipling.")
+  assert.equal(say({ delays: [NONE] }), "Line 2 has no service between Jane and Kipling.")
+  // other lines are not left out, and a second delay on the same line does not count as another one
+  assert.equal(say({ delays: [NONE, SLOW] }), "Line 2 has no service between Jane and Kipling, and Line 1 has problems too.")
+  assert.equal(
+    say({ delays: [NONE, { ...SLOW, line: "4" }, SLOW, { ...SLOW, line: "2" }] }),
+    "Line 2 has no service between Jane and Kipling, and Lines 1 and 4 have problems too.",
+  )
   // only the lines that we measured are called fine
   assert.equal(say(), "No delays over 10 minutes on Lines 1 and 2.")
   assert.equal(say({ lines: { "1": "no_data", "4": "normal" } }), "No delays over 10 minutes on Line 4.")
