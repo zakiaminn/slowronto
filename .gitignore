@@ -1,0 +1,15 @@
+# Code Created by: Zaki Amin Ahmad
+# December 23, 2026
+# .gitignore
+# Lists the files git should leave out of the repo
+
+# raw feed recordings, they are too big for git
+recordings/
+# downloaded schedule files, they are too big for git
+schedule/
+# python virtual environment
+.venv/
+# python cache folders
+__pycache__/
+# mac folder files
+.DS_Store
