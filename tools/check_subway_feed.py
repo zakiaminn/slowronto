@@ -278,6 +278,10 @@ def main():
     print("feed age in seconds:", spread([now - header for now, header, _ in snapshots], 0))
     # how often the feed had something new
     print("snapshots with a new feed time:", len({header for _, header, _ in snapshots}))
+    # times when the feed answered but had no usable trains in it
+    empty = [clock(now) for now, _, trains in snapshots if not trains]
+    # say how often that happened and when
+    print(f"snapshots with no usable trains: {len(empty)} of {len(snapshots)}", *empty)
 
     # start the coverage part
     print("\nCOVERAGE (platforms with a fresh prediction, one platform per direction)")
