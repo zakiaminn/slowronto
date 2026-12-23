@@ -1,7 +1,7 @@
 <%!-- Code Created by: Zaki Amin Ahmad
 December 23, 2026
 home.html.heex
-The home page, only a placeholder until the map is built --%>
+The home page, it shows the live data as plain text until the map is built --%>
 
 <%!-- the main part of the page --%>
 <main>
@@ -9,4 +9,24 @@ The home page, only a placeholder until the map is built --%>
   <h1>Slowronto</h1>
   <%!-- what it is and that it is not ready --%>
   <p>A map of Toronto where distance is travel time. The map is not built yet.</p>
+
+  <%!-- how old the data is, app.ts fills this in --%>
+  <h2>Live data</h2>
+  <%!-- screen readers say it when the connection changes --%>
+  <p id="connection" role="status">Connecting</p>
+  <%!-- one line for each feed --%>
+  <ul>
+    <li id="subway_trips">Subway arrivals: no data yet</li>
+    <li id="subway_alerts">Subway alerts: no data yet</li>
+    <li id="surface_vehicles">Bus and streetcar locations: no data yet</li>
+    <li id="surface_trips">Bus and streetcar arrivals: no data yet</li>
+  </ul>
+  <%!-- how many vehicles we can see --%>
+  <p id="vehicles"></p>
+
+  <%!-- what the TTC says is wrong --%>
+  <h2>Subway alerts</h2>
+  <ul id="alerts">
+    <li>Waiting for alerts</li>
+  </ul>
 </main>

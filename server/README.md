@@ -5,7 +5,7 @@ How to run the Slowronto server on your own computer -->
 
 # Slowronto server
 
-You need Elixir 1.17 or newer. Run these from this folder.
+You need Elixir 1.17 or newer, and Node 24 to check the browser code. Run these from this folder.
 
 Get everything ready the first time:
 

@@ -101,10 +101,21 @@ defmodule Slowronto.MixProject do
       "assets.setup": ["esbuild.install --if-missing"],
       # builds the browser files
       "assets.build": ["compile", "esbuild slowronto"],
+      # runs the browser code tests
+      "assets.test": ["cmd --cd assets node --test test/*.test.ts"],
+      # checks the TypeScript types
+      "assets.types": ["cmd --cd assets npx -y -p typescript@5 tsc"],
       # builds smaller browser files for production
       "assets.deploy": ["esbuild slowronto --minify", "phx.digest"],
       # checks everything before a commit
-      precommit: ["compile --warnings-as-errors", "deps.unlock --unused", "format", "test"]
+      precommit: [
+        "compile --warnings-as-errors",
+        "deps.unlock --unused",
+        "format",
+        "assets.types",
+        "assets.test",
+        "test"
+      ]
     ]
   end
 end

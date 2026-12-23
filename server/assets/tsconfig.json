@@ -14,6 +14,8 @@
     "moduleResolution": "bundler",
     // look for packages in the Elixir deps folder
     "paths": { "*": ["../deps/*"] },
+    // lets us write the .ts at the end of imports, Node needs it for the tests
+    "allowImportingTsExtensions": true,
     // esbuild makes the files, so TypeScript only checks
     "noEmit": true
   },
