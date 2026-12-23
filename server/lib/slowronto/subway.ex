@@ -143,13 +143,10 @@ defmodule Slowronto.Subway do
   # gets everything the board needs
   defp collect(now) do
     # what is normal this hour, or nothing if there is no schedule yet
-    {lines, names, times} =
+    normal =
       case Schedule.normal_now(DateTime.from_unix!(now)) do
-        {:ok, %{version_id: id, times: times}} ->
-          {Schedule.lines(id), Schedule.station_names(id), times}
-
-        {:error, :no_schedule} ->
-          {[], %{}, %{}}
+        {:ok, normal} -> normal
+        {:error, :no_schedule} -> %{lines: [], names: %{}, times: %{}}
       end
 
     # the newest predictions and when they were made, or none
@@ -169,9 +166,9 @@ defmodule Slowronto.Subway do
       trips_live?: status.subway_trips.state == :live,
       # when the alerts are old we do not know if they are still true
       alerts: if(status.subway_alerts.state == :live, do: Feeds.active_alerts(now), else: []),
-      lines: lines,
-      names: names,
-      times: times
+      lines: normal.lines,
+      names: normal.names,
+      times: normal.times
     }
   end
 end

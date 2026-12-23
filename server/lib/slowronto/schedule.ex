@@ -39,9 +39,8 @@ defmodule Slowronto.Schedule do
       Repo.one(from v in Version, order_by: [desc: v.ends_on, desc: v.id], limit: 1)
   end
 
-  # gives back the normal times for this moment
-  # times is a map from {line, from platform, to platform} to its ride and gap in seconds
-  # an empty map means no trains are planned this hour
+  # gives back what is normal at this moment, times is a map from {line, from platform, to platform}
+  # to its ride and gap in seconds, and an empty map means no trains are planned this hour
   def normal_now(now \\ DateTime.utc_now()) do
     # the service day and hour, which are not always the calendar ones
     {date, hour} = service_time(now)
@@ -56,48 +55,38 @@ defmodule Slowronto.Schedule do
       version ->
         # the kind of day it is, and if we had to guess
         {day_type, guessed?} = day_type(version, date)
-
-        # all the pairs for this kind of day and hour
-        rows =
-          Repo.all(
-            from n in Normal,
-              where: n.version_id == ^version.id and n.day_type == ^day_type and n.hour == ^hour
-          )
+        # every line, and the station of each platform
+        %{lines: lines, names: names} = fixed_parts(version)
 
         # hand back the answer
         {:ok,
          %{
            # which schedule it came from
-           version_id: version.id,
+           schedule: version.id,
            # true when no schedule has this date and we are guessing
            out_of_date: guessed?,
-           # the normal ride and gap for each pair
-           times:
-             Map.new(rows, fn row ->
-               {{row.line, row.from_stop, row.to_stop},
-                %{ride_seconds: row.ride_seconds, gap_seconds: row.gap_seconds}}
-             end)
+           lines: lines,
+           names: names,
+           times: times(version, day_type, hour)
          }}
+    end
+  end
+
+  # the normal ride and gap for each pair in one hour
+  defp times(version, day_type, hour) do
+    query =
+      from n in Normal,
+        where: n.version_id == ^version.id and n.day_type == ^day_type and n.hour == ^hour
+
+    # put each pair beside its numbers
+    for row <- Repo.all(query), into: %{} do
+      {{row.line, row.from_stop, row.to_stop},
+       %{ride_seconds: row.ride_seconds, gap_seconds: row.gap_seconds}}
     end
   end
 
   # gives back every platform and station in a schedule
   def stops(version_id), do: Repo.all(from s in Stop, where: s.version_id == ^version_id)
-
-  # gives back the station name for each platform in a schedule
-  def station_names(version_id), do: version_id |> stops() |> CityMap.station_names()
-
-  # gives back the name of every line in a schedule, in order
-  def lines(version_id) do
-    # look at all the pairs and keep each line once
-    Repo.all(
-      from n in Normal,
-        where: n.version_id == ^version_id,
-        distinct: true,
-        order_by: n.line,
-        select: n.line
-    )
-  end
 
   # gives back the stations and tracks to draw for this moment
   def city_map(now \\ DateTime.utc_now()) do
@@ -107,23 +96,49 @@ defmodule Slowronto.Schedule do
     # find the right schedule
     case version_for(date) do
       # we never imported one
-      nil ->
-        {:error, :no_schedule}
-
+      nil -> {:error, :no_schedule}
       # we have one
-      version ->
-        # every pair of neighbouring platforms, on any day and at any hour
-        pairs =
-          Repo.all(
-            from n in Normal,
-              where: n.version_id == ^version.id,
-              distinct: true,
-              select: {n.line, n.from_stop, n.to_stop}
-          )
-
-        # turn them into stations and tracks
-        {:ok, CityMap.build(stops(version.id), pairs)}
+      version -> {:ok, fixed_parts(version).map}
     end
+  end
+
+  # the lines, the station names and the map never change inside one schedule, and finding them is slow
+  # so they are made once and kept in a place that every process can read without making a copy
+  defp fixed_parts(version) do
+    case :persistent_term.get(__MODULE__, nil) do
+      # we already made them for this schedule
+      {^version, parts} ->
+        parts
+
+      # we have none, or they are from another schedule
+      _ ->
+        parts = make_fixed_parts(version)
+        :persistent_term.put(__MODULE__, {version, parts})
+        parts
+    end
+  end
+
+  # reads the whole schedule once and makes the parts that never change
+  defp make_fixed_parts(version) do
+    # every pair of neighbouring platforms, on any day and at any hour
+    pairs =
+      Repo.all(
+        from n in Normal,
+          where: n.version_id == ^version.id,
+          distinct: true,
+          select: {n.line, n.from_stop, n.to_stop}
+      )
+
+    stops = stops(version.id)
+
+    %{
+      # every line, in order
+      lines: pairs |> Enum.map(fn {line, _from, _to} -> line end) |> Enum.uniq() |> Enum.sort(),
+      # the station of each platform
+      names: CityMap.station_names(stops),
+      # the map, with a number so browsers can see when there is a new one
+      map: stops |> CityMap.build(pairs) |> Map.put(:schedule, version.id)
+    }
   end
 
   # turns a moment into a service day and an hour, 1 a.m. on Friday is hour 25 of Thursday

@@ -27,6 +27,8 @@ defmodule Slowronto.DataCase do
   def setup_sandbox(tags) do
     # start the connection, shared unless the test runs beside others
     pid = Ecto.Adapters.SQL.Sandbox.start_owner!(Slowronto.Repo, shared: not tags[:async])
+    # forget the parts of the schedule from the test before
+    :persistent_term.erase(Slowronto.Schedule)
     # give it back when the test ends
     on_exit(fn -> Ecto.Adapters.SQL.Sandbox.stop_owner(pid) end)
   end
