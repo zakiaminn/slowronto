@@ -24,8 +24,8 @@ services:
     # keeps the database when the container is replaced
     volumes:
       - data:/data
-    # it idles at about 180 MB, a new schedule needs about 600 MB for a few seconds
-    # and 1,000 people opening the site at once need about 1.2 GB, this has room for both
+    # it idles at about 180 MB, and 1,000 people opening the site at once do not change that much
+    # a new schedule needs up to 800 MB for a few seconds, so this has a lot of room
     mem_limit: 3g
     # each open browser needs one, and Erlang wastes memory when this is not set
     ulimits:
