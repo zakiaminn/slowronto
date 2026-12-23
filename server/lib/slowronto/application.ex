@@ -37,7 +37,14 @@ defmodule Slowronto.Application do
     ]
 
     # if one part crashes, restart only that part
-    opts = [strategy: :one_for_one, name: Slowronto.Supervisor]
+    # the normal limit is 3 crashes in 5 seconds and then everything stops, that is too strict for us
+    opts = [
+      strategy: :one_for_one,
+      max_restarts: 20,
+      max_seconds: 10,
+      name: Slowronto.Supervisor
+    ]
+
     # start them all
     Supervisor.start_link(children, opts)
   end

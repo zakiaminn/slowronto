@@ -7,6 +7,9 @@ defmodule Slowronto.Subway do
   # makes this a long running process
   use GenServer
 
+  # lets us write to the log
+  require Logger
+
   # shorter names for the modules we use
   alias Slowronto.{Feeds, Schedule}
   alias Slowronto.Feeds.Store
@@ -76,6 +79,13 @@ defmodule Slowronto.Subway do
     Feeds.announce(:subway_now)
     # wait for news
     {:noreply, state}
+  rescue
+    # one bad answer must not stop the site, so write it down and keep the last good one
+    # crashing here would start this again at once, crash again, and take everything down
+    error ->
+      Logger.error("could not work out the subway: #{Exception.message(error)}")
+      # try again when there is news
+      {:noreply, state}
   end
 
   # gets everything the board needs
