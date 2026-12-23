@@ -21,7 +21,6 @@ const FEED_LABELS: Record<FeedName, string> = {
   subway_trips: "Subway arrivals",
   subway_alerts: "Subway alerts",
   surface_vehicles: "Bus and streetcar locations",
-  surface_trips: "Bus and streetcar arrivals",
 }
 // how long to wait before trying to load the map again, in milliseconds
 const TRY_AGAIN = 5000

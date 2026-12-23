@@ -65,7 +65,7 @@ defmodule Slowronto.Feeds.PollerTest do
     assert {:ok, [%{trip_id: "t1", line: "1"}], ^now} = Feeds.latest(:subway_trips)
     # it counts as live, and the feeds we did not start have nothing
     assert %{state: :live} = Feeds.status(now).subway_trips
-    assert %{state: :no_data, age_seconds: nil} = Feeds.status(now).surface_trips
+    assert %{state: :no_data, age_seconds: nil} = Feeds.status(now).subway_alerts
   end
 
   test "an empty answer keeps the last good trains", %{now: now} do
@@ -174,7 +174,7 @@ defmodule Slowronto.Feeds.PollerTest do
   end
 
   test "all the feeds can crash together, again and again, and nothing else notices", %{now: now} do
-    # swap the quiet test setup for the real one with all four feeds
+    # swap the quiet test setup for the real one with all the feeds
     :ok = Supervisor.terminate_child(Slowronto.Supervisor, Feeds.Supervisor)
 
     # put the quiet one back at the end
@@ -184,14 +184,14 @@ defmodule Slowronto.Feeds.PollerTest do
     answer(200, good_feed(now))
     boss = start_supervised!({Feeds.Supervisor, poll: true})
 
-    # the three feeds that need trains or alerts all report in, vehicles has no vehicles in this file
-    for feed <- [:subway_trips, :subway_alerts, :surface_trips],
+    # both subway feeds report in, there are no vehicles in this file
+    for feed <- [:subway_trips, :subway_alerts],
         do: assert_receive({:feed_updated, ^feed}, 1000)
 
-    # wait until all four have asked once
-    for _ <- 1..4, do: assert_receive({:asked, _, _}, 1000)
+    # wait until all three have asked once
+    for _ <- 1..3, do: assert_receive({:asked, _, _}, 1000)
 
-    # kill all four feeds, three times in a row
+    # kill all the feeds, three times in a row
     for _ <- 1..3, name <- Feeds.names() do
       # find it
       old = Process.whereis(Poller.process_name(name))

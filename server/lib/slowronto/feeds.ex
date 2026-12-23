@@ -7,7 +7,8 @@ defmodule Slowronto.Feeds do
   # a shorter name for the place that keeps the answers
   alias Slowronto.Feeds.Store
 
-  # every feed, what is in it, and if an empty answer can be true
+  # every feed we use, what is in it, and if an empty answer can be true
+  # the TTC also predicts buses, but nothing on the site needs that and it is 6 times bigger than all of these
   # no alerts is good news, but no trains usually means the feed had a hiccup
   @feeds %{
     subway_trips: %{
@@ -23,11 +24,6 @@ defmodule Slowronto.Feeds do
     surface_vehicles: %{
       url: "https://bustime.ttc.ca/gtfsrt/vehicles",
       kind: :vehicles,
-      empty_ok: false
-    },
-    surface_trips: %{
-      url: "https://bustime.ttc.ca/gtfsrt/trips",
-      kind: :trips,
       empty_ok: false
     }
   }

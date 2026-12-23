@@ -11,7 +11,7 @@ import type { Delay } from "../js/live_data.ts"
 import { wordmark } from "../js/wordmark.ts"
 
 // ages like the server sends them
-const ages = { subway_trips: 10, subway_alerts: 5, surface_vehicles: 40, surface_trips: null }
+const ages = { subway_trips: 10, subway_alerts: 5, surface_vehicles: null }
 // one alert
 const alert = { id: "1", effect: "no_service", text: "No trains", lines: ["1"] }
 
@@ -44,7 +44,7 @@ test("ages keep growing when nothing comes in", () => {
   // a clock that jumps back does not make it younger
   assert.equal(ageNow(data, "subway_trips", 1_000), 10)
   // a feed we never got has no age
-  assert.equal(ageNow(data, "surface_trips", 65_000), null)
+  assert.equal(ageNow(data, "surface_vehicles", 65_000), null)
 })
 
 test("a feed changes from live to not updating after 2 minutes", () => {
@@ -55,7 +55,7 @@ test("a feed changes from live to not updating after 2 minutes", () => {
   // one more second and it is not
   assert.equal(sayFeed(data, "subway_trips", 111_000), "not updating, 2 minutes old")
   // no data is its own thing
-  assert.equal(sayFeed(data, "surface_trips", 0), "no data yet")
+  assert.equal(sayFeed(data, "surface_vehicles", 0), "no data yet")
 })
 
 test("ages are in plain words", () => {

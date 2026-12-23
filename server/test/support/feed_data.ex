@@ -33,11 +33,10 @@ defmodule Slowronto.FeedData do
 
   # makes one train on line 1 with stops like {"A", time}
   def train(trip_id, stops, extra \\ []) do
-    # number the stops in order
+    # one item for each stop
     updates =
-      for {{stop, time}, order} <- Enum.with_index(stops, 1) do
-        %StopTimeUpdate{stop_sequence: order, stop_id: stop, arrival: %StopTimeEvent{time: time}}
-      end
+      for {stop, time} <- stops,
+          do: %StopTimeUpdate{stop_id: stop, arrival: %StopTimeEvent{time: time}}
 
     # put it together, extra can change how the trip is marked and say which vehicle it is
     {vehicle, extra} = Keyword.pop(extra, :vehicle)

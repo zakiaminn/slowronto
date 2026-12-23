@@ -33,16 +33,6 @@ defmodule Slowronto.Feeds.DecoderTest do
     assert Enum.frequencies_by(trains, & &1.line) == %{"1" => 43, "2" => 32, "4" => 4}
   end
 
-  test "reads real bus and streetcar predictions" do
-    # this file has old times, repeats and stops with no time at all
-    {:ok, trips, _} = Decoder.decode(:trips, recorded("surface_trips"), 1_798_026_068)
-    # what is left after cleaning
-    assert length(trips) == 1875
-    assert stop_count(trips) == 28_351
-    # nothing without a time got through
-    assert Enum.all?(trips, fn trip -> Enum.all?(trip.stops, &is_integer(&1.time)) end)
-  end
-
   test "reads real vehicle positions" do
     # read it
     {:ok, vehicles, _} = Decoder.decode(:vehicles, recorded("surface_vehicles"), 1_798_026_068)
@@ -91,26 +81,27 @@ defmodule Slowronto.Feeds.DecoderTest do
   test "drops cancelled trips and skipped stops" do
     # a cancelled train
     cancelled = train("t1", [{"A", 1100}], schedule_relationship: 3)
-    # a train that skips its second stop and only has a departure for its third
+    # a train that skips its second stop and only has a departure for its last
     skipping = %TripUpdate{
       trip: %TripDescriptor{trip_id: "t2", route_id: "1"},
       stop_time_update: [
-        %StopTimeUpdate{stop_id: "A", stop_sequence: 1, arrival: %StopTimeEvent{time: 1100}},
+        %StopTimeUpdate{stop_id: "A", arrival: %StopTimeEvent{time: 1100}},
         %StopTimeUpdate{
           stop_id: "B",
-          stop_sequence: 2,
           arrival: %StopTimeEvent{time: 1200},
           schedule_relationship: 1
         },
-        %StopTimeUpdate{stop_id: "C", stop_sequence: 3, departure: %StopTimeEvent{time: 1300}}
+        # this one has no time at all
+        %StopTimeUpdate{stop_id: "C"},
+        %StopTimeUpdate{stop_id: "D", departure: %StopTimeEvent{time: 1300}}
       ]
     }
 
     # read both
     {:ok, trains, _} = Decoder.decode(:trips, feed([cancelled, skipping], 1000), 1000)
-    # only the second train is left, without its skipped stop
+    # only the second train is left, without its skipped stop and the one with no time
     assert [%{trip_id: "t2", stops: stops}] = trains
-    assert Enum.map(stops, &{&1.stop_id, &1.order, &1.time}) == [{"A", 1, 1100}, {"C", 3, 1300}]
+    assert Enum.map(stops, &{&1.stop_id, &1.time}) == [{"A", 1100}, {"D", 1300}]
   end
 
   test "answers that are not feeds are errors, not crashes" do

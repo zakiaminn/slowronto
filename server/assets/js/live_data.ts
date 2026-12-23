@@ -5,7 +5,7 @@
  */
 
 // the names of the live feeds
-export type FeedName = "subway_trips" | "subway_alerts" | "surface_vehicles" | "surface_trips"
+export type FeedName = "subway_trips" | "subway_alerts" | "surface_vehicles"
 
 // one alert
 export interface Alert {
@@ -83,7 +83,7 @@ export interface LiveData extends Required<Update> {
 export function nothingYet(): LiveData {
   // no ages and empty lists
   return {
-    ages: { subway_trips: null, subway_alerts: null, surface_vehicles: null, surface_trips: null },
+    ages: { subway_trips: null, subway_alerts: null, surface_vehicles: null },
     old_after: 120,
     alerts: [],
     vehicles: [],

@@ -88,8 +88,6 @@ end
 defmodule Slowronto.Feeds.Messages.StopTimeUpdate do
   # lets us describe a message
   use Protobuf, syntax: :proto2
-  # its place in the trip
-  field :stop_sequence, 1, optional: true, type: :uint32
   # when the train gets there
   field :arrival, 2, optional: true, type: Slowronto.Feeds.Messages.StopTimeEvent
   # when the train leaves
@@ -120,8 +118,6 @@ defmodule Slowronto.Feeds.Messages.Position do
   field :latitude, 1, required: true, type: :float
   # how far east
   field :longitude, 2, required: true, type: :float
-  # which way it faces, in degrees from north
-  field :bearing, 3, optional: true, type: :float
 end
 
 # where one vehicle is
@@ -132,8 +128,6 @@ defmodule Slowronto.Feeds.Messages.VehiclePosition do
   field :trip, 1, optional: true, type: Slowronto.Feeds.Messages.TripDescriptor
   # where it is
   field :position, 2, optional: true, type: Slowronto.Feeds.Messages.Position
-  # when it was there
-  field :timestamp, 5, optional: true, type: :uint64
   # which vehicle it is
   field :vehicle, 8, optional: true, type: Slowronto.Feeds.Messages.VehicleDescriptor
 end

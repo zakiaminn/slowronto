@@ -24,7 +24,7 @@ function known(changes: Partial<Update> = {}): LiveData {
   return addUpdate(
     nothingYet(),
     {
-      ages: { subway_trips: 10, subway_alerts: 10, surface_vehicles: 10, surface_trips: 10 },
+      ages: { subway_trips: 10, subway_alerts: 10, surface_vehicles: 10 },
       old_after: 120,
       arrivals: { [UNION]: [0, 120, 300] },
       gaps: { [UNION]: 151 },

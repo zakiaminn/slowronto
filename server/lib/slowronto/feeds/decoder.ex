@@ -72,19 +72,15 @@ defmodule Slowronto.Feeds.Decoder do
   # where vehicles are, one item for each vehicle
   defp read(:vehicles, entities, _now) do
     # skip any that do not say where they are
-    for %{vehicle: %{position: %{latitude: lat, longitude: lon} = position} = vehicle} <- entities,
+    for %{vehicle: %{position: %{latitude: lat, longitude: lon}} = vehicle} <- entities,
         # or that are far away from Toronto, this also leaves out places that are not a number
         lat > 43 and lat < 45 and lon > -81 and lon < -78 do
-      # keep who it is, where it is and when it was there
+      # keep who it is and where it is, the line is empty when it is not on a trip
       %{
         vehicle_id: vehicle.vehicle && vehicle.vehicle.id,
-        # these two are empty when the vehicle is not on a trip
-        trip_id: vehicle.trip && vehicle.trip.trip_id,
         line: vehicle.trip && vehicle.trip.route_id,
         lat: lat,
-        lon: lon,
-        bearing: position.bearing,
-        seen_at: vehicle.timestamp
+        lon: lon
       }
     end
   end
@@ -109,8 +105,8 @@ defmodule Slowronto.Feeds.Decoder do
     updates
     # leave out stops the train will skip
     |> Enum.reject(&(&1.schedule_relationship == @skipped))
-    # keep the platform, the place in the trip and the time
-    |> Enum.map(&%{stop_id: &1.stop_id, order: &1.stop_sequence, time: time(&1)})
+    # keep the platform and the time
+    |> Enum.map(&%{stop_id: &1.stop_id, time: time(&1)})
     # leave out stops with no time, and times too far in the past
     |> Enum.filter(&(&1.time && &1.time >= now - @too_old))
     # some trains have the same platform twice, and the later time is the one that fits the others
