@@ -9,7 +9,7 @@ defmodule Slowronto.Schedule do
 
   # shorter names for the modules we use
   alias Slowronto.Repo
-  alias Slowronto.Schedule.{Day, Normal, Stop, Version}
+  alias Slowronto.Schedule.{CityMap, Day, Normal, Stop, Version}
 
   # the time zone for everything in this project
   @time_zone "America/Toronto"
@@ -83,6 +83,33 @@ defmodule Slowronto.Schedule do
 
   # gives back every platform and station in a schedule
   def stops(version_id), do: Repo.all(from s in Stop, where: s.version_id == ^version_id)
+
+  # gives back the stations and tracks to draw for this moment
+  def city_map(now \\ DateTime.utc_now()) do
+    # the service day we are in
+    {date, _hour} = service_time(now)
+
+    # find the right schedule
+    case version_for(date) do
+      # we never imported one
+      nil ->
+        {:error, :no_schedule}
+
+      # we have one
+      version ->
+        # every pair of neighbouring platforms, on any day and at any hour
+        pairs =
+          Repo.all(
+            from n in Normal,
+              where: n.version_id == ^version.id,
+              distinct: true,
+              select: {n.line, n.from_stop, n.to_stop}
+          )
+
+        # turn them into stations and tracks
+        {:ok, CityMap.build(stops(version.id), pairs)}
+    end
+  end
 
   # turns a moment into a service day and an hour, 1 a.m. on Friday is hour 25 of Thursday
   def service_time(now) do

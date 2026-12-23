@@ -17,6 +17,21 @@ defmodule SlowrontoWeb.Router do
     plug :put_secure_browser_headers
   end
 
+  # steps for data the browser code asks for
+  pipeline :data do
+    # only answer with JSON
+    plug :accepts, ["json"]
+  end
+
+  # data for the browser code
+  scope "/", SlowrontoWeb do
+    # run the steps above first
+    pipe_through :data
+
+    # the stations and tracks
+    get "/map.json", MapController, :show
+  end
+
   # all pages at the top of the site
   scope "/", SlowrontoWeb do
     # run the steps above first
