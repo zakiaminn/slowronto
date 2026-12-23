@@ -9,9 +9,19 @@ import { test } from "node:test"
 import { lineEnds, stationsInOrder } from "../js/city_map.ts"
 import { demoFrom } from "../js/demo.ts"
 import { addUpdate, arrivalsNow, nothingYet } from "../js/live_data.ts"
-import type { Delay, LiveData, Update } from "../js/live_data.ts"
+import type { Delay, LiveData, Subway, Update } from "../js/live_data.ts"
 import { fileName, sayTime, wrap } from "../js/share.ts"
-import { otherAlerts, sayArrival, sayHeadline, sayLines, sayMinutes, sayOften, sayStation, sayTrip } from "../js/words.ts"
+import {
+  otherAlerts,
+  sayArrival,
+  sayHeadline,
+  sayLines,
+  sayMinutes,
+  sayOften,
+  sayStation,
+  sayTrip,
+  sayVehicles,
+} from "../js/words.ts"
 import { map } from "./random_delays.ts"
 
 // any moment works
@@ -20,20 +30,29 @@ const NOW = 1_000_000_000
 const UNION = map.platforms.find(([, station, , toward]) => station === "Union" && toward === "Finch")?.[0] ?? ""
 
 // what we know after one update with fresh arrivals, with changes on top
-function known(changes: Partial<Update> = {}): LiveData {
+function known({ ages, old_after, alerts, vehicles, ...changes }: Partial<Omit<Update, "subway"> & Subway> = {}): LiveData {
+  // everything about the subway
+  const subway: Subway = {
+    arrivals: { [UNION]: [0, 120, 300] },
+    gaps: { [UNION]: 151 },
+    lines: { "1": "normal", "2": "normal", "4": "running", "5": "no_data", "6": "closed" },
+    delays: [],
+    smallest_delay: 10,
+    slowness: {},
+    trips: { [UNION]: ["Bloor-Yonge", 612, 1440] },
+    schedule: 1,
+    guessing: false,
+    ...changes,
+  }
   return addUpdate(
     nothingYet(),
     {
-      ages: { subway_trips: 10, subway_alerts: 10, surface_vehicles: 10 },
-      old_after: 120,
-      arrivals: { [UNION]: [0, 120, 300] },
-      gaps: { [UNION]: 151 },
-      lines: { "1": "normal", "2": "normal", "4": "running", "5": "no_data", "6": "closed" },
-      delays: [],
-      smallest_delay: 10,
-      slowness: {},
-      trips: { [UNION]: ["Bloor-Yonge", 612, 1440] },
-      ...changes,
+      ages: ages ?? { subway_trips: 10, subway_alerts: 10, surface_vehicles: 10 },
+      old_after: old_after ?? 120,
+      alerts: alerts ?? [],
+      vehicles: vehicles ?? [],
+      subway,
+      subway_age: 0,
     },
     NOW,
   )
@@ -68,6 +87,37 @@ test("arrivals count down, and other updates do not start them over", () => {
   assert.deepEqual(arrivalsNow(later, UNION, NOW + 60_000), [60, 240])
 })
 
+test("arrivals that the server worked out a while ago are closer than they were", () => {
+  // the server made the message once and keeps it, and we join 60 seconds later
+  const { arrivals, gaps, lines, delays, smallest_delay, slowness, trips, schedule, guessing, ages, old_after } = known()
+  const subway = { arrivals, gaps, lines, delays, smallest_delay, slowness, trips, schedule, guessing }
+  const data = addUpdate(nothingYet(), { ages, old_after, subway, subway_age: 60 }, NOW)
+  assert.deepEqual(arrivalsNow(data, UNION, NOW), [60, 240])
+})
+
+test("a phone that slept does not keep saying that the subway is closed", () => {
+  // the last we heard is from the night, and trains start again while the phone sleeps
+  const night = known({ arrivals: {}, lines: { "1": "closed", "2": "closed" } })
+  // the server says something every 30 seconds, so this is still true a bit later
+  assert.equal(sayHeadline(night, NOW + 60_000), "The subway is closed right now.")
+  // 5 hours later there is no connection, so we do not know any more
+  const morning = NOW + 5 * 3_600_000
+  assert.doesNotMatch(sayHeadline(night, morning), /closed/)
+  assert.doesNotMatch(sayLines(map, night, null, morning)[0].state, /Closed/)
+  assert.doesNotMatch(toFinch(night, morning)?.trains ?? "", /Closed/)
+  // but the server can tell us it is closed when the arrivals themselves are old
+  const old = known({ lines: { "1": "closed" }, ages: { ...night.ages, subway_trips: 9000 } })
+  assert.equal(sayHeadline(old, NOW), "The subway is closed right now.")
+})
+
+test("buses are only counted while we know where they are", () => {
+  const data = known({ vehicles: [["4401", 6000, 6000], ["4402", 6000, 6000]] })
+  assert.equal(sayVehicles(data, NOW), "2 buses and streetcars on the road")
+  // the places are too old now, and before anything came in
+  assert.equal(sayVehicles(data, NOW + 120_000), "")
+  assert.equal(sayVehicles(nothingYet(), NOW), "")
+})
+
 test("no trains always comes with the right reason", () => {
   const none = { arrivals: {} }
   const ages = known().ages
@@ -89,7 +139,7 @@ test("a trip only says the parts we know", () => {
 })
 
 test("the sentence says the most important thing and never that all is well when we do not know", () => {
-  const say = (changes: Partial<Update> = {}, now = NOW) => sayHeadline(known(changes), now)
+  const say = (changes: Parameters<typeof known>[0] = {}, now = NOW) => sayHeadline(known(changes), now)
   const ages = known().ages
   // a delay with its minutes, and no service without any
   assert.equal(say({ delays: [SLOW] }), "Line 1 is 14 minutes slower than normal between Eglinton and Union.")

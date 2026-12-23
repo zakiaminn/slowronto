@@ -37,6 +37,15 @@ defmodule SlowrontoWeb.LiveChannelTest do
     socket
   end
 
+  # turns a message into text and back, because browsers get text
+  defp read(message), do: message |> Jason.encode!() |> Jason.decode!()
+
+  # puts new data in the store and gets its text ready, like the feeds and LiveUpdates do together
+  defp save(feed, data, now) do
+    Store.put_data(feed, data, now)
+    LiveData.prepare(feed, now)
+  end
+
   # one bus, with a line or without
   defp vehicle(line), do: %{vehicle_id: "4401", line: line, lat: 43.651234, lon: -79.392345}
 
@@ -53,15 +62,15 @@ defmodule SlowrontoWeb.LiveChannelTest do
 
   test "a browser gets everything right after it joins", %{now: now} do
     # some data from before it joined
-    Store.put_data(:surface_vehicles, [vehicle("501"), vehicle(nil), vehicle("")], now - 20)
-    Store.put_data(:subway_alerts, [alert("1", [{now - 60, nil}])], now)
+    save(:surface_vehicles, [vehicle("501"), vehicle(nil), vehicle("")], now - 20)
+    save(:subway_alerts, [alert("1", [{now - 60, nil}])], now)
     # join
     join_live()
 
     # it gets one message with all of it
     assert_push "update", update
     # the bus with a line, in short numbers, and not the two that are not on a trip
-    assert update.vehicles == [["4401", 6512, 6077]]
+    assert read(update)["vehicles"] == [["4401", 6512, 6077]]
     # only the parts of the alert it needs
     assert update.alerts == [%{id: "1", effect: :no_service, text: "words", lines: ["1"]}]
     # how old things are, with nothing for feeds we never got
@@ -73,8 +82,9 @@ defmodule SlowrontoWeb.LiveChannelTest do
   test "a browser that joins before there is any data still gets an answer" do
     # nothing is in the store
     join_live()
-    # empty lists and no ages
-    assert_push "update", %{vehicles: [], alerts: [], ages: %{subway_trips: nil}}
+    # no alerts, no ages, and nothing about the buses because we do not know where they are
+    assert_push "update", %{alerts: [], ages: %{subway_trips: nil}} = update
+    refute Map.has_key?(update, :vehicles)
   end
 
   test "new data goes to every browser, with only the part that changed", %{now: now} do
@@ -82,15 +92,16 @@ defmodule SlowrontoWeb.LiveChannelTest do
     join_live()
     join_live()
     # each one gets its first message
-    assert_push "update", %{vehicles: []}
-    assert_push "update", %{vehicles: []}
+    assert_push "update", %{alerts: []}
+    assert_push "update", %{alerts: []}
 
     # new positions come in
     Store.put_data(:surface_vehicles, [vehicle("504")], now)
     Feeds.announce(:surface_vehicles)
     # both browsers hear about it, without the alerts because they did not change
     for _ <- 1..2 do
-      assert_push "update", %{vehicles: [["4401", 6512, _]]} = update
+      assert_push "update", %{vehicles: _} = update
+      assert %{"vehicles" => [["4401", 6512, _]]} = read(update)
       refute Map.has_key?(update, :alerts)
     end
 
@@ -111,24 +122,26 @@ defmodule SlowrontoWeb.LiveChannelTest do
       lines: %{"1" => :slow},
       delays: [delay],
       slowness: %{"1" => 1.2},
-      trips: %{"A" => ["Second", 600, 1440]}
+      trips: %{"A" => ["Second", 600, 1440]},
+      schedule: 7,
+      guessing: false
     }
 
-    # it was worked out a while ago, which must not matter
-    Store.put_data(:subway_now, board, now - 25)
+    save(:subway_now, board, now)
 
-    # a new browser gets it
+    # a browser that joins 10 seconds later has to take 10 seconds off
     everything = LiveData.everything(now + 10)
-    assert everything.arrivals == %{"A" => [50, 230]}
-    assert everything.gaps == %{"A" => 151}
+    assert everything.subway_age == 10
+    subway = read(everything)["subway"]
+    assert subway["arrivals"] == %{"A" => [60, 240]}
     # the rest is sent as it is
-    for part <- [:lines, :delays, :slowness, :trips], do: assert(everything[part] == board[part])
+    for {part, value} <- Map.delete(read(board), "arrivals"), do: assert(subway[part] == value)
     # so the site can say "no delays over 10 minutes"
-    assert everything.smallest_delay == 10
+    assert subway["smallest_delay"] == 10
 
     # open browsers get only this part and the ages
     keys = LiveData.changed(:subway_now, now) |> Map.keys() |> Enum.sort()
-    assert keys == ~w(ages arrivals delays gaps lines old_after slowness smallest_delay trips)a
+    assert keys == ~w(ages old_after subway subway_age)a
   end
 
   test "only alerts that are active now are sent", %{now: now} do
@@ -142,7 +155,7 @@ defmodule SlowrontoWeb.LiveChannelTest do
     ]
 
     # save them
-    Store.put_data(:subway_alerts, alerts, now)
+    save(:subway_alerts, alerts, now)
     # the first two are left out
     assert Enum.map(LiveData.everything(now).alerts, & &1.id) == ["now", "open", "always"]
   end
@@ -153,10 +166,10 @@ defmodule SlowrontoWeb.LiveChannelTest do
     {:ok, vehicles, _} = Decoder.decode(:vehicles, recorded("surface_vehicles"), now)
     vehicles = Enum.filter(vehicles, &(&1.line not in [nil, ""]))
     vehicles = vehicles |> Stream.cycle() |> Enum.take(1700)
-    Store.put_data(:surface_vehicles, vehicles, now)
+    save(:surface_vehicles, vehicles, now)
     # the real alert
     {:ok, alerts, _} = Decoder.decode(:alerts, recorded("subway_alerts"), now)
-    Store.put_data(:subway_alerts, alerts, now)
+    save(:subway_alerts, alerts, now)
 
     # the next trains, worked out from real predictions, and a gap for each platform
     {:ok, trips, made_at} = Decoder.decode(:trips, recorded("subway_trips"), 1_798_026_064)
@@ -194,20 +207,26 @@ defmodule SlowrontoWeb.LiveChannelTest do
       names: names,
       measured: measured,
       delays: delays,
-      slowness: Map.new(~w(1 2 4 5 6), &{&1, 1.234})
+      slowness: Map.new(~w(1 2 4 5 6), &{&1, 1.234}),
+      schedule: 12,
+      out_of_date: false
     }
 
-    Store.put_data(:subway_now, Board.build(info, made_at), now)
+    save(:subway_now, Board.build(info, made_at), now)
 
     # turn it into the text that goes over the network
     message = Jason.encode!(LiveData.everything(now))
     # it really has the buses, the trips and the delays in it
-    everything = LiveData.everything(now)
-    assert length(everything.vehicles) == 1700
-    assert map_size(everything.trips) > 130
-    assert length(everything.delays) > 12
+    everything = Jason.decode!(message)
+    assert length(everything["vehicles"]) == 1700
+    assert map_size(everything["subway"]["trips"]) > 130
+    assert length(everything["subway"]["delays"]) > 12
     # and it is under 50 KB
     assert byte_size(message) < 50_000
+
+    # what each browser's process needs for it stays tiny, the big texts are shared and not copied
+    parts = Jason.encode_to_iodata!(LiveData.everything(now))
+    assert :erts_debug.flat_size(parts) * :erlang.system_info(:wordsize) < 20_000
   end
 
   test "messages from a browser are ignored and do not break its connection" do
@@ -236,6 +255,30 @@ defmodule SlowrontoWeb.LiveChannelTest do
     # new data still gets to the browser, on the same connection
     Store.put_data(:surface_vehicles, [vehicle("510")], now)
     Feeds.announce(:surface_vehicles)
-    assert_push "update", %{vehicles: [["4401", 6512, _]]}
+    assert_push "update", %{vehicles: _} = update
+    assert %{"vehicles" => [["4401", 6512, _]]} = read(update)
+  end
+
+  test "news about data that is not there does not stop the sender", %{now: _now} do
+    sender = Process.whereis(LiveUpdates)
+    join_live()
+    assert_push "update", _
+    # there are no buses in the store
+    Feeds.announce(:surface_vehicles)
+    assert_push "update", update
+    refute Map.has_key?(update, :vehicles)
+    # the same process is still running
+    assert Process.whereis(LiveUpdates) == sender
+  end
+
+  test "buses that came in before the sender started are not lost", %{now: now} do
+    # the first download can be faster than the rest of the server
+    Store.put_data(:surface_vehicles, [vehicle("510")], now)
+    # start the sender again
+    :ok = Supervisor.terminate_child(Slowronto.Supervisor, LiveUpdates)
+    {:ok, _} = Supervisor.restart_child(Slowronto.Supervisor, LiveUpdates)
+    # a browser that joins now sees them
+    join_live()
+    assert_push "update", %{vehicles: _}
   end
 end

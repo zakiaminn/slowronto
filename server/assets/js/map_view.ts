@@ -61,23 +61,25 @@ export class MapView {
   // the drawing surface, and the pen for it or for a picture
   private readonly canvas: HTMLCanvasElement
   private pen: CanvasRenderingContext2D
-  // the stations and tracks
-  private readonly map: CityMap
-  private readonly tracks: Track[]
-  private readonly stations: Map<string, Point>
+  // the stations and tracks, setMap fills these in
+  private map!: CityMap
+  private tracks!: Track[]
+  private stations!: Map<string, Point>
   // the shapes under them
   private readonly city = CITY.map(toRing)
   private readonly lake = LAKE.map(toRing)
   // the math that swells the city
-  private readonly warp: Warp
+  private warp!: Warp
   // the grid as it is drawn right now
   private grid = normalGrid()
   // how slow each track is drawn right now, where we came from and where we are going
-  private now: Float64Array
-  private before: Float64Array
-  private goal: Float64Array
+  private now!: Float64Array
+  private before!: Float64Array
+  private goal!: Float64Array
   // when the last change started
   private changedAt = -Infinity
+  // the delays we show
+  private delays: Delay[] = []
   // the parts that get a label, where their minutes go, and if the track there goes more across than up
   private labels: { delay: Delay; spot: Point; flat: boolean }[] = []
   // the track pieces with no trains
@@ -103,20 +105,30 @@ export class MapView {
     this.canvas = canvas
     // every browser we support has this
     this.pen = canvas.getContext("2d") as CanvasRenderingContext2D
-    this.map = map
-    this.tracks = toTracks(map)
-    this.stations = new Map(map.stations.map((station) => [station.name, toGrid(station.lat, station.lon)]))
-    this.warp = new Warp(this.tracks)
-    // start with no delays
-    this.now = new Float64Array(this.tracks.length).fill(1)
-    this.before = this.now
-    this.goal = this.now
+    this.setMap(map)
     // draw again when the screen changes size
     new ResizeObserver(() => this.plan()).observe(canvas)
   }
 
+  // changes the stations and tracks, this happens again when there is a new schedule
+  setMap(map: CityMap): void {
+    this.tracks = toTracks(map)
+    this.map = map
+    this.stations = new Map(map.stations.map((station) => [station.name, toGrid(station.lat, station.lon)]))
+    this.warp = new Warp(this.tracks)
+    // start from the normal city
+    this.grid = normalGrid()
+    this.now = new Float64Array(this.tracks.length).fill(1)
+    this.before = this.now
+    this.goal = this.now
+    // and swell again for the delays we already have
+    if (this.delays.length > 0) this.setDelays(this.delays)
+    this.plan()
+  }
+
   // changes the delays, the map moves there by itself, the most important delay comes first
   setDelays(delays: Delay[]): void {
+    this.delays = delays
     this.labels = []
     this.stopped = new Set()
     // the pieces that already have a label

@@ -2,7 +2,7 @@
 # December 23, 2026
 # live_updates.ex
 # Listens for new feed data and sends it to every open browser
-# the message is built once and shared, so many visitors cost about the same as one
+# each message is made once and shared, so many visitors cost about the same as one
 
 defmodule SlowrontoWeb.LiveUpdates do
   # makes this a long running process
@@ -20,6 +20,8 @@ defmodule SlowrontoWeb.LiveUpdates do
   def init(_) do
     # ask to hear about new feed data
     Feeds.subscribe()
+    # get the parts ready that came in before we were listening
+    for feed <- [:surface_vehicles, :subway_now], do: LiveData.prepare(feed)
     # there is nothing to remember
     {:ok, nil}
   end
@@ -27,6 +29,8 @@ defmodule SlowrontoWeb.LiveUpdates do
   # a feed has new data
   @impl true
   def handle_info({:feed_updated, feed}, state) do
+    # make the text for browsers that join later too
+    LiveData.prepare(feed)
     # send the change to everyone on the live topic
     Endpoint.broadcast("live", "update", LiveData.changed(feed))
     # keep listening

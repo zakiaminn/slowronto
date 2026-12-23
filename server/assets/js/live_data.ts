@@ -45,7 +45,29 @@ export interface Delay {
 // the wait for the train is in both times
 export type Trip = [to: string, normal: number, now: number | null]
 
-// everything the server can send, an update may have only some of it
+// everything about the subway, this always comes as one part
+export interface Subway {
+  // the seconds until the next trains, for each platform
+  arrivals: Record<string, number[]>
+  // the normal seconds between trains, for each platform
+  gaps: Record<string, number>
+  // how each line is doing
+  lines: Record<string, LineState>
+  // every slow part and every part with no service, the most important one first
+  delays: Delay[]
+  // delays smaller than this many minutes are not in there
+  smallest_delay: number
+  // how slow each line is as a whole, from 1 to 5
+  slowness: Record<string, number>
+  // a short trip from each platform
+  trips: Record<string, Trip>
+  // the number of the schedule this was made with, or null when there is none
+  schedule: number | null
+  // true when the schedule has ended, so what is normal comes from an older week
+  guessing: boolean
+}
+
+// what the server sends, it leaves out the parts that did not change
 export interface Update {
   // how many seconds old each feed was when the server sent this
   ages: Record<FeedName, number | null>
@@ -55,29 +77,21 @@ export interface Update {
   alerts?: Alert[]
   // where the buses and streetcars are
   vehicles?: Vehicle[]
-  // the seconds until the next trains, for each platform
-  arrivals?: Record<string, number[]>
-  // the normal seconds between trains, for each platform
-  gaps?: Record<string, number>
-  // how each line is doing
-  lines?: Record<string, LineState>
-  // every slow part and every part with no service, the most important one first
-  delays?: Delay[]
-  // delays smaller than this many minutes are not in there
-  smallest_delay?: number
-  // how slow each line is as a whole, from 1 to 5
-  slowness?: Record<string, number>
-  // a short trip from each platform
-  trips?: Record<string, Trip>
+  // the subway, and how many seconds ago the server worked it out
+  subway?: Subway
+  subway_age?: number
 }
 
 // everything we know right now
-export interface LiveData extends Required<Update> {
+export interface LiveData extends Subway, Required<Omit<Update, "subway" | "subway_age">> {
   // the time on this phone when the last update came, in milliseconds
   receivedAt: number
-  // the same for the last update that had arrivals in it
+  // the time on this phone when the seconds in arrivals were right
   arrivalsAt: number
 }
+
+// no buses, always the same list so the map can see that nothing changed
+const NO_VEHICLES: Vehicle[] = []
 
 // what we know before the server says anything
 export function nothingYet(): LiveData {
@@ -86,7 +100,7 @@ export function nothingYet(): LiveData {
     ages: { subway_trips: null, subway_alerts: null, surface_vehicles: null },
     old_after: 120,
     alerts: [],
-    vehicles: [],
+    vehicles: NO_VEHICLES,
     arrivals: {},
     gaps: {},
     lines: {},
@@ -94,6 +108,8 @@ export function nothingYet(): LiveData {
     smallest_delay: 10,
     slowness: {},
     trips: {},
+    schedule: null,
+    guessing: false,
     receivedAt: 0,
     arrivalsAt: 0,
   }
@@ -101,15 +117,28 @@ export function nothingYet(): LiveData {
 
 // puts an update on top of what we have, parts that did not change stay the same
 export function addUpdate(data: LiveData, update: Update, now: number): LiveData {
+  const { subway, subway_age = 0, ...others } = update
+  // the arrivals count down from when the server worked them out, other updates must not start them over
+  const arrivalsAt = subway ? now - subway_age * 1000 : data.arrivalsAt
   // the newer parts win
-  // the arrivals count down from when they came, other updates must not start them over
-  return { ...data, ...update, receivedAt: now, arrivalsAt: update.arrivals ? now : data.arrivalsAt }
+  return { ...data, ...others, ...subway, receivedAt: now, arrivalsAt }
 }
 
 // true if we have this feed and it is not too old to call live
 export function isLive(data: LiveData, feed: FeedName, now: number): boolean {
   const age = ageNow(data, feed, now)
   return age !== null && age <= data.old_after
+}
+
+// where the buses and streetcars are right now, or none if we do not know any more
+export function vehiclesNow(data: LiveData, now: number): Vehicle[] {
+  return isLive(data, "surface_vehicles", now) ? data.vehicles : NO_VEHICLES
+}
+
+// true if the server told us not long ago that this line is closed
+// it says something every 30 seconds, so after a long silence the line could be open again
+export function isClosed(data: LiveData, line: string, now: number): boolean {
+  return data.lines[line] === "closed" && now - data.receivedAt <= data.old_after * 1000
 }
 
 // the delays to show right now, slow parts come from the trains and parts with no service from the alerts

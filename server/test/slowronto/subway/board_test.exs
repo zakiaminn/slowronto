@@ -47,7 +47,9 @@ defmodule Slowronto.Subway.BoardTest do
       names: %{"A" => "First", "B" => "Second"},
       measured: [],
       delays: [],
-      slowness: %{}
+      slowness: %{},
+      schedule: 1,
+      out_of_date: false
     }
 
     # put the test's own parts on top

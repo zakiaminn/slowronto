@@ -6,14 +6,27 @@
 
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { addUpdate, ageNow, delaysNow, nothingYet, sayAge, sayFeed, worstLine } from "../js/live_data.ts"
-import type { Delay } from "../js/live_data.ts"
+import { addUpdate, ageNow, delaysNow, nothingYet, sayAge, sayFeed, vehiclesNow, worstLine } from "../js/live_data.ts"
+import type { Delay, Subway } from "../js/live_data.ts"
 import { wordmark } from "../js/wordmark.ts"
 
 // ages like the server sends them
 const ages = { subway_trips: 10, subway_alerts: 5, surface_vehicles: null }
 // one alert
 const alert = { id: "1", effect: "no_service", text: "No trains", lines: ["1"] }
+// nothing about the subway, with changes on top
+const subway = (changes: Partial<Subway> = {}): Subway => ({
+  arrivals: {},
+  gaps: {},
+  lines: {},
+  delays: [],
+  smallest_delay: 10,
+  slowness: {},
+  trips: {},
+  schedule: 1,
+  guessing: false,
+  ...changes,
+})
 
 test("an update only changes the parts it has", () => {
   // the first update has everything
@@ -74,8 +87,9 @@ test("delays only count while the feed they come from is live", () => {
   // slow comes from the trains and no service comes from the alerts
   const slow: Delay = { kind: "slow", line: "1", from: "Union", to: "Bloor-Yonge", slowness: 2.4, minutes: 14 }
   const none: Delay = { kind: "no_service", line: "2", from: "Kipling", to: "Jane", slowness: 5, minutes: null }
-  const update = { ages: { ...ages, subway_trips: 60 }, old_after: 120, delays: [none, slow], slowness: { "1": 1.2, "2": 1.8, "4": 3 } }
-  const data = addUpdate(nothingYet(), update, 0)
+  const about = { ages: { ...ages, subway_trips: 60 }, old_after: 120 }
+  const slowness = { "1": 1.2, "2": 1.8, "4": 3 }
+  const data = addUpdate(nothingYet(), { ...about, subway: subway({ delays: [none, slow], slowness }) }, 0)
   assert.deepEqual(delaysNow(data, 0), [none, slow])
   // the slowest line that has a delay, line 4 has none so its number is not used
   assert.equal(worstLine(data, 0), 1.8)
@@ -85,13 +99,25 @@ test("delays only count while the feed they come from is live", () => {
   assert.equal(worstLine(data, 116_000), 1)
   // nothing at all, and an empty list takes the delay away
   assert.equal(worstLine(nothingYet(), 0), 1)
-  assert.deepEqual(delaysNow(addUpdate(data, { ...update, delays: [] }, 1000), 1000), [])
+  assert.deepEqual(delaysNow(addUpdate(data, { ...about, subway: subway() }, 1000), 1000), [])
+})
+
+test("old places of buses are not shown", () => {
+  const vehicles: [string, number, number][] = [["4401", 6000, 6000]]
+  const data = addUpdate(nothingYet(), { ages: { ...ages, surface_vehicles: 20 }, old_after: 120, vehicles }, 0)
+  // the same list while it is live, so the map can see that nothing changed
+  assert.equal(vehiclesNow(data, 100_000), data.vehicles)
+  // too old, and the empty list is always the same one too
+  assert.deepEqual(vehiclesNow(data, 101_000), [])
+  assert.equal(vehiclesNow(data, 101_000), vehiclesNow(data, 102_000))
 })
 
 test("the name stretches for how slow the whole line is", () => {
   const slow: Delay = { kind: "slow", line: "1", from: "Union", to: "Bloor-Yonge", slowness: 2.4, minutes: 14 }
-  const name = (slowness: number) =>
-    wordmark(worstLine(addUpdate(nothingYet(), { ages, old_after: 120, delays: [slow], slowness: { "1": slowness } }, 0), 0))
+  const name = (slowness: number) => {
+    const update = { ages, old_after: 120, subway: subway({ delays: [slow], slowness: { "1": slowness } }) }
+    return wordmark(worstLine(addUpdate(nothingYet(), update, 0), 0))
+  }
   // 14 minutes on a line of 70, half as long again, and twice as long
   assert.deepEqual([1.2, 1.5, 2].map(name), ["Slooowronto", "Slooooowronto", "Slooooooooowronto"])
 })

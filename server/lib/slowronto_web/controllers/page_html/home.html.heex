@@ -70,6 +70,10 @@ The home page: the map fills the screen and the same news in words is under it -
       <li id="subway_alerts">Subway alerts: no data yet</li>
       <li id="surface_vehicles">Bus and streetcar locations: no data yet</li>
     </ul>
+    <%!-- only when the schedule we have does not cover today --%>
+    <p id="guessing" hidden>
+      We have no TTC schedule for today, so the normal times come from a usual week and could be wrong.
+    </p>
     <%!-- how many vehicles we can see --%>
     <p id="vehicles"></p>
   </section>

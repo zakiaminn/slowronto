@@ -17,9 +17,10 @@ export interface Station {
   lon: number
 }
 
-// what the server sends: the stations, tracks like ["1", "King", "Union"],
+// what the server sends: the number of the schedule it comes from, the stations, tracks like ["1", "King", "Union"],
 // and platforms like ["13816", "Union", "1", "Finch"], where the last one is where trains go
 export interface CityMap {
+  schedule: number
   stations: Station[]
   tracks: [line: string, from: string, to: string][]
   platforms: [id: string, station: string, line: string, toward: string][]

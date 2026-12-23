@@ -7,7 +7,7 @@
 import type { CityMap } from "./city_map.ts"
 import { lineEnds } from "./city_map.ts"
 import type { Delay, LiveData, Trip } from "./live_data.ts"
-import { ageNow, arrivalsNow, delaysNow, isLive, sayAge } from "./live_data.ts"
+import { ageNow, arrivalsNow, delaysNow, isClosed, isLive, sayAge, vehiclesNow } from "./live_data.ts"
 
 // one direction at a station
 export interface Direction {
@@ -70,6 +70,14 @@ export function sayDelay({ kind, line, from, to, minutes }: Delay): string {
   return `Line ${line} is ${minutes} minute${minutes === 1 ? "" : "s"} slower than normal between ${from} and ${to}.`
 }
 
+// says how many buses and streetcars we can see
+export function sayVehicles(data: LiveData, now: number): string {
+  const count = vehiclesNow(data, now).length
+  // we do not know, which is not the same as none
+  if (count === 0) return ""
+  return `${count} buses and streetcars on the road`
+}
+
 // puts names in a sentence, like "Line 2" or "Lines 1, 2 and 4"
 function sayNames(lines: string[]): string {
   if (lines.length === 1) return `Line ${lines[0]}`
@@ -86,7 +94,7 @@ export function sayHeadline(data: LiveData, now: number): string {
   if (age === null) return "Waiting for live subway data."
   // each line and how it is doing, in order
   const states = Object.entries(data.lines).sort(([a], [b]) => a.localeCompare(b))
-  if (states.length > 0 && states.every(([, state]) => state === "closed")) return "The subway is closed right now."
+  if (states.length > 0 && states.every(([line]) => isClosed(data, line, now))) return "The subway is closed right now."
   // the news is too old, so the map went back to normal
   if (age > data.old_after) return `The live subway data is ${sayAge(age)}, so this is the normal map.`
   // without the alerts we could miss that there is no service
@@ -111,7 +119,7 @@ export function sayStation(map: CityMap, data: LiveData, station: string, now: n
       const waits = arrivalsNow(data, id, now)
       // the first reason that fits, each one means something different
       const why =
-        data.lines[line] === "closed"
+        isClosed(data, line, now)
           ? "Closed right now"
           : age === null
             ? "Waiting for live arrivals"
@@ -149,7 +157,7 @@ export function sayLines(map: CityMap, data: LiveData, demo: Delay[] | null, now
 function sayState(data: LiveData, line: string, now: number): string {
   const state = data.lines[line]
   // these come from the schedule and the alerts, so old arrivals do not matter
-  if (state === "closed") return "Closed right now."
+  if (isClosed(data, line, now)) return "Closed right now."
   if (state === "no_service" && isLive(data, "subway_alerts", now)) return "Some or all of this line has no service."
   // we have not heard anything yet
   if (state === undefined || ageNow(data, "subway_trips", now) === null) return "Waiting for live data."

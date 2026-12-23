@@ -70,6 +70,40 @@ defmodule Slowronto.SubwayTest do
     assert time == now + 60
   end
 
+  test "browsers only hear about the subway when something changed", %{now: now} do
+    # a train and a first answer
+    Importer.import_file(ScheduleZip.make(first: "20261220", last: "20991231"), "v1")
+    Store.put_data(:subway_trips, [train(now)], now)
+    pid = start_supervised!({Subway, []})
+    assert_receive {:feed_updated, :subway_now}, @patience
+
+    # the timer goes off but the trains, the alerts and the schedule are the same
+    send(pid, :look_again)
+    # browsers only hear that we are still here
+    assert_receive {:feed_updated, :nothing_new}, @patience
+    refute_received {:feed_updated, :subway_now}
+    # the answer counts as new, or it would get too old
+    assert {:ok, %{lines: %{"1" => :running}}, saved_at} = Store.data(:subway_now)
+    assert saved_at >= now
+
+    # a new schedule is something else
+    Importer.import_file(ScheduleZip.make(first: "20261220", last: "20991231"), "v2")
+    before = Subway.latest().schedule
+    send(pid, :look_again)
+    assert_receive {:feed_updated, :subway_now}, @patience
+    assert Subway.latest().schedule > before
+  end
+
+  test "it says when the schedule has ended and normal is only a guess", %{now: _now} do
+    # one that ended this week, or a few days ago when this test runs later
+    ended = Date.add(Date.utc_today(), -2)
+    first = Calendar.strftime(Date.add(ended, -20), "%Y%m%d")
+    zip = ScheduleZip.make(first: first, last: Calendar.strftime(ended, "%Y%m%d"))
+    Importer.import_file(zip, "v1")
+    assert %{guessing: true, schedule: id} = first_answer()
+    assert is_integer(id)
+  end
+
   test "news about buses does not make it work", %{now: _now} do
     # start it and wait for the first answer
     start_supervised!({Subway, []})
@@ -205,7 +239,9 @@ defmodule Slowronto.SubwayTest do
     log = capture_log(fn -> assert %{delays: [], arrivals: %{"P5" => _}} = first_answer() end)
     assert log =~ "could not measure the delays"
 
-    # it starts over, so the next time is fine
+    # it starts over, so the next download is fine
+    {:ok, trips, _} = Feeds.latest(:subway_trips)
+    Store.put_data(:subway_trips, trips, now + 1)
     send(Subway, :look_again)
     assert_receive {:feed_updated, :subway_now}, @patience
     assert {:ok, %{looks: [_]}, _} = Store.data(:subway_history)

@@ -17,7 +17,7 @@ const NARROW = "(max-width: 1039px)"
 
 export class StationPanel {
   // the stations, and the picture of them
-  private readonly map: CityMap
+  private map: CityMap
   private readonly view: MapView
   // the parts of the page we use
   private readonly picker = part<HTMLSelectElement>("station")
@@ -54,16 +54,26 @@ export class StationPanel {
     this.picker.disabled = false
   }
 
+  // changes the stations when there is a new schedule
+  setMap(map: CityMap): void {
+    this.map = map
+    this.fillPicker()
+    // keep the box open if its station is still there
+    this.show(map.stations.some(({ name }) => name === this.open) ? this.open : null)
+  }
+
   // puts every station in the list, by line and in the order trains visit them
   private fillPicker(): void {
     const lines = [...new Set(this.map.tracks.map(([line]) => line))].sort()
-    for (const line of lines) {
+    const groups = lines.map((line) => {
       // one group for each line
       const group = document.createElement("optgroup")
       group.label = `Line ${line}`
       group.append(...stationsInOrder(this.map, line).map((name) => new Option(name, name)))
-      this.picker.append(group)
-    }
+      return group
+    })
+    // after the first choice, which is the empty one
+    this.picker.replaceChildren(this.picker.options[0], ...groups)
   }
 
   // closes the box and goes back to the list

@@ -53,7 +53,8 @@ defmodule Slowronto.Subway do
     # a steady timer, news from other feeds must not push it back
     :timer.send_interval(@look_again, :look_again)
     # do the first one right after starting, so the rest of the server does not wait
-    {:ok, nil, {:continue, :work_it_out}}
+    # we remember what the last answer was made from, and that answer
+    {:ok, {nil, nil}, {:continue, :work_it_out}}
   end
 
   # the first one
@@ -71,19 +72,29 @@ defmodule Slowronto.Subway do
   def handle_info(_message, state), do: {:noreply, state}
 
   # builds the newest answer, saves it and tells everyone
-  defp work_it_out(state) do
+  defp work_it_out({old_info, old_board}) do
     # the time now
     now = System.os_time(:second)
-    # everything we need, and the delays that come out of it
-    info = collect(now)
-    # build it
-    board = info |> Map.merge(measure(info)) |> Board.build(now)
-    # save it
-    Store.put_data(:subway_now, board, now)
-    # LiveUpdates hears this and sends it to browsers
-    Feeds.announce(:subway_now)
-    # wait for news
-    {:noreply, state}
+
+    # everything we need
+    case collect(now) do
+      # the trains, the alerts and the schedule are the same as last time, so the answer is too
+      ^old_info ->
+        # it is still true now, and browsers only need to know that we are still here
+        Store.put_data(:subway_now, old_board, now)
+        Feeds.announce(:nothing_new)
+        {:noreply, {old_info, old_board}}
+
+      # something is different
+      info ->
+        # find the delays and build it
+        board = info |> Map.merge(measure(info)) |> Board.build(now)
+        # save it
+        Store.put_data(:subway_now, board, now)
+        # LiveUpdates hears this and sends it to browsers
+        Feeds.announce(:subway_now)
+        {:noreply, {info, board}}
+    end
   rescue
     # one bad answer must not stop the site, so write it down and keep the last good one
     # crashing here would start this again at once, crash again, and take everything down
@@ -91,8 +102,8 @@ defmodule Slowronto.Subway do
       Logger.error("could not work out the subway: #{Exception.message(error)}")
       # browsers have to hear it when the last good one gets too old
       Feeds.announce(:subway_now)
-      # try again when there is news
-      {:noreply, state}
+      # try again when there is news, and do not call it the same as before
+      {:noreply, {nil, nil}}
   end
 
   # finds the delays, this also needs the trains from the last few minutes
@@ -145,8 +156,11 @@ defmodule Slowronto.Subway do
     # what is normal this hour, or nothing if there is no schedule yet
     normal =
       case Schedule.normal_now(DateTime.from_unix!(now)) do
-        {:ok, normal} -> normal
-        {:error, :no_schedule} -> %{lines: [], names: %{}, times: %{}}
+        {:ok, normal} ->
+          normal
+
+        {:error, :no_schedule} ->
+          %{schedule: nil, out_of_date: false, lines: [], names: %{}, times: %{}}
       end
 
     # the newest predictions and when they were made, or none
@@ -160,15 +174,12 @@ defmodule Slowronto.Subway do
     status = Feeds.status(now)
 
     # put it together
-    %{
+    Map.merge(normal, %{
       trips: trips,
       made_at: made_at,
       trips_live?: status.subway_trips.state == :live,
       # when the alerts are old we do not know if they are still true
-      alerts: if(status.subway_alerts.state == :live, do: Feeds.active_alerts(now), else: []),
-      lines: normal.lines,
-      names: normal.names,
-      times: normal.times
-    }
+      alerts: if(status.subway_alerts.state == :live, do: Feeds.active_alerts(now), else: [])
+    })
   end
 end

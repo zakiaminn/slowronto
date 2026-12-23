@@ -15,12 +15,24 @@ defmodule Slowronto.Subway.Board do
   @trains 3
 
   # what we have before anything is known
-  def empty, do: %{arrivals: %{}, gaps: %{}, lines: %{}, delays: [], slowness: %{}, trips: %{}}
+  def empty do
+    %{
+      arrivals: %{},
+      gaps: %{},
+      lines: %{},
+      delays: [],
+      slowness: %{},
+      trips: %{},
+      schedule: nil,
+      guessing: false
+    }
+  end
 
   # puts it all together, info has these parts:
   # trips and alerts from the feeds, trips_live? is false when the trips are too old
   # lines is every line in the schedule, times is what is normal this hour
-  # names has the station for each platform
+  # names has the station for each platform, schedule is the number of the schedule all of that came from
+  # out_of_date is true when that schedule has ended
   # measured comes from trips.ex, delays and slowness come from delays.ex
   def build(info, now) do
     # old predictions are worse than none
@@ -41,7 +53,11 @@ defmodule Slowronto.Subway.Board do
       # how slow each line is as a whole, from 1 to 5
       slowness: Map.new(info.slowness, fn {line, slowness} -> {line, short(slowness)} end),
       # how long a short trip from each platform takes
-      trips: Map.new(info.measured, &trip(&1, info))
+      trips: Map.new(info.measured, &trip(&1, info)),
+      # browsers get a new map when this number changes
+      schedule: info.schedule,
+      # true when what is normal is only a guess
+      guessing: info.out_of_date
     }
   end
 

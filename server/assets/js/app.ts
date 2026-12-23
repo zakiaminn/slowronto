@@ -7,14 +7,14 @@
 import type { CityMap } from "./city_map.ts"
 import { connect } from "./connection.ts"
 import { demoFrom } from "./demo.ts"
-import { delaysNow, nothingYet, sayFeed, worstLine } from "./live_data.ts"
+import { delaysNow, nothingYet, sayFeed, vehiclesNow, worstLine } from "./live_data.ts"
 import type { Delay, FeedName } from "./live_data.ts"
 import { MapView } from "./map_view.ts"
 import { make, part, refill, setText } from "./page.ts"
 import { sharePicture } from "./share.ts"
 import { StationPanel } from "./station_panel.ts"
 import { wordmark } from "./wordmark.ts"
-import { otherAlerts, sayDelay, sayHeadline, sayLines } from "./words.ts"
+import { otherAlerts, sayDelay, sayHeadline, sayLines, sayVehicles } from "./words.ts"
 
 // what people see for each feed
 const FEED_LABELS: Record<FeedName, string> = {
@@ -40,6 +40,10 @@ let name = wordmark(1)
 let sentence = ""
 // the delays on the map, as text so we can see if they changed
 let shown = "[]"
+// the buses on the map
+let drawn = data.vehicles
+// the last schedule we asked a new map for, so we ask once for each
+let asked: number | null = null
 
 // changes the sentence under the name, and what screen readers hear for the map
 function setHeadline(text: string): void {
@@ -61,9 +65,16 @@ function showStatus(): void {
   for (const feed of Object.keys(FEED_LABELS) as FeedName[]) {
     setText(feed, `${FEED_LABELS[feed]}: ${sayFeed(data, feed, now)}`)
   }
+  setText("vehicles", sayVehicles(data, now))
+  // say it when there is no schedule for today
+  part("guessing").hidden = !data.guessing
   // the rest needs the map
   if (!loaded) return
   loaded.panel.tick()
+  // only move the buses when there are new ones, or when they got too old to show
+  const vehicles = vehiclesNow(data, now)
+  if (vehicles !== drawn) loaded.view.setVehicles(vehicles)
+  drawn = vehicles
   // a demo plays its own delay
   if (!demo) showDelays(delaysNow(data, now), worstLine(data, now), sayHeadline(data, now))
   refill("lines", sayLines(loaded.map, data, demo, now), (line) => {
@@ -78,15 +89,38 @@ function showStatus(): void {
   refill("alerts", others, item)
 }
 
-// gets the stations and tracks and starts the map
+// gets the stations and tracks from our server
+async function fetchMap(cache: RequestCache): Promise<CityMap> {
+  const answer = await fetch("/map.json", { cache })
+  // the server may still be getting its first schedule
+  if (!answer.ok) throw new Error(`the map answered with code ${answer.status}`)
+  return (await answer.json()) as CityMap
+}
+
+// gets the map again after the TTC changed its schedule, because a page can stay open for weeks
+async function renewMap(): Promise<void> {
+  const { schedule } = data
+  // the map we have is the right one, or we already asked
+  if (!loaded || schedule === null || schedule === loaded.map.schedule || schedule === asked) return
+  asked = schedule
+  try {
+    // the browser may still keep the old one
+    const map = await fetchMap("reload")
+    loaded.view.setMap(map)
+    loaded.panel.setMap(map)
+    loaded.map = map
+    showStatus()
+  } catch (error) {
+    // the old map still works, so write it down and ask again soon
+    console.warn("could not load the new map", error)
+    setTimeout(() => (asked = null), TRY_AGAIN)
+  }
+}
+
+// starts the map
 async function loadMap(): Promise<void> {
   try {
-    // ask our server
-    const answer = await fetch("/map.json")
-    // the server may still be getting its first schedule
-    if (!answer.ok) throw new Error(`the map answered with code ${answer.status}`)
-    // draw it
-    const map = (await answer.json()) as CityMap
+    const map = await fetchMap("default")
     const view = new MapView(part<HTMLCanvasElement>("map"), map)
     loaded = { map, view, panel: new StationPanel(map, view) }
   } catch (error) {
@@ -97,7 +131,6 @@ async function loadMap(): Promise<void> {
     return
   }
   // use what we already know
-  loaded.view.setVehicles(data.vehicles)
   loaded.panel.update(data)
   showStatus()
   // the share button works now
@@ -139,15 +172,13 @@ part("share").addEventListener("click", async () => {
 
 // connect, and update the page each time something changes
 connect((newData, isConnected) => {
-  // only move the vehicles when there are new ones
-  if (newData.vehicles !== data.vehicles) loaded?.view.setVehicles(newData.vehicles)
   // keep the newest
   data = newData
   connected = isConnected
   // show it
   loaded?.panel.update(data)
-  setText("vehicles", `${data.vehicles.length} buses and streetcars on the road`)
   showStatus()
+  renewMap()
 })
 
 // the ages and arrivals change every second, and delays go away when they get old, even when nothing comes in
