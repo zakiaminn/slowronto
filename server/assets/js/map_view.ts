@@ -32,7 +32,8 @@ const GLIDE_TIME = 2000
 const LINE_LABELS: Record<string, [station: string, side: number]> = {
   "1": ["Finch", -1],
   "2": ["Kipling", 1],
-  "4": ["Don Mills", -1],
+  // under it, because above it the name runs into Line 1 on a small map
+  "4": ["Don Mills", 1],
   "5": ["Mount Dennis", 1],
   "6": ["Humber College", 1],
 }
