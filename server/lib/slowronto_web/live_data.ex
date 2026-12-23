@@ -4,13 +4,13 @@
 # Builds the messages we send to browsers, kept small because most people are on phones
 
 defmodule SlowrontoWeb.LiveData do
-  # a shorter name for the live feeds
-  alias Slowronto.Feeds
+  # shorter names for the modules we use
+  alias Slowronto.{Feeds, Subway}
 
   # everything we know, for a browser that just joined
   def everything(now \\ System.os_time(:second)) do
     # put all the parts together
-    now |> ages() |> Map.merge(alerts(now)) |> Map.merge(vehicles())
+    now |> ages() |> Map.merge(alerts(now)) |> Map.merge(vehicles()) |> Map.merge(subway(now))
   end
 
   # only what changed when one feed has new data, the ages always come along
@@ -19,6 +19,8 @@ defmodule SlowrontoWeb.LiveData do
   def changed(:subway_alerts, now), do: now |> ages() |> Map.merge(alerts(now))
   # new bus and streetcar positions
   def changed(:surface_vehicles, now), do: now |> ages() |> Map.merge(vehicles())
+  # new arrivals and line states
+  def changed(:subway_now, now), do: now |> ages() |> Map.merge(subway(now))
   # browsers do not need the raw predictions, only how old they are
   def changed(_feed, now), do: ages(now)
 
@@ -35,21 +37,34 @@ defmodule SlowrontoWeb.LiveData do
   defp alerts(now) do
     %{
       alerts:
-        for alert <- latest(:subway_alerts), active?(alert.periods, now) do
+        for alert <- Feeds.active_alerts(now) do
           # the browser only needs these parts
           Map.take(alert, [:id, :effect, :text, :lines])
         end
     }
   end
 
-  # where each bus and streetcar is, as short lists like ["4401", "501", 43.6512, -79.3923]
+  # the next trains at each platform, the normal gaps, and how each line is doing
+  defp subway(now) do
+    # the newest answer
+    board = Subway.latest()
+    # send seconds from now and not times, because the clock on a phone can be wrong
+    %{
+      board
+      | arrivals:
+          Map.new(board.arrivals, fn {id, times} -> {id, Enum.map(times, &(&1 - now))} end)
+    }
+  end
+
+  # where each bus and streetcar is, as short lists like ["4401", 43.6512, -79.3923]
   # the first one is the vehicle, so the browser can move it from its old place
   defp vehicles do
     %{
+      # the ones without a line are not on a trip
       vehicles:
         for %{line: line} = vehicle when line not in [nil, ""] <- latest(:surface_vehicles) do
           # four decimals is about 10 metres, which is plenty for a city map
-          [vehicle.vehicle_id, line, Float.round(vehicle.lat, 4), Float.round(vehicle.lon, 4)]
+          [vehicle.vehicle_id, Float.round(vehicle.lat, 4), Float.round(vehicle.lon, 4)]
         end
     }
   end
@@ -63,16 +78,5 @@ defmodule SlowrontoWeb.LiveData do
       # we never got any
       :none -> []
     end
-  end
-
-  # an alert with no times is always active
-  defp active?([], _now), do: true
-
-  # check if now is inside any of its times
-  defp active?(periods, now) do
-    Enum.any?(periods, fn {first, last} ->
-      # a missing or zero time means there is no limit on that side
-      (first in [nil, 0] or first <= now) and (last in [nil, 0] or now <= last)
-    end)
   end
 end

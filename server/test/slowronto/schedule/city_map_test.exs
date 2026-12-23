@@ -32,6 +32,28 @@ defmodule Slowronto.Schedule.CityMapTest do
     assert [%{name: "Spadina", lat: 43.15}, %{name: "St George", lat: 43.3}] = map.stations
     # one track for each line
     assert map.tracks == [["1", "Spadina", "St George"], ["2", "Spadina", "St George"]]
+    # the platforms trains leave from, and where those trains end up
+    assert map.platforms == [
+             ["s1", "Spadina", "2", "St George"],
+             ["g2", "St George", "1", "Spadina"]
+           ]
+  end
+
+  test "each platform knows the last station on the way" do
+    # three stations in a row
+    stops =
+      for {id, lat} <- [{"a", 43.1}, {"b", 43.2}, {"c", 43.3}],
+          do: stop(id, "#{id} Station - Platform", lat)
+
+    map = CityMap.build(stops, [{"1", "a", "b"}, {"1", "b", "c"}])
+    # both go to the end, and the last platform is left out because trains stop there
+    assert map.platforms == [["a", "a", "1", "c"], ["b", "b", "1", "c"]]
+  end
+
+  test "a line that goes in a circle does not hang" do
+    # a goes to b and b goes back to a
+    stops = [stop("a", "A Station - Platform", 43.1), stop("b", "B Station - Platform", 43.2)]
+    assert %{platforms: [_, _]} = CityMap.build(stops, [{"1", "a", "b"}, {"1", "b", "a"}])
   end
 
   test "both directions share one track" do

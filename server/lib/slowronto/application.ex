@@ -28,6 +28,8 @@ defmodule Slowronto.Application do
       {Slowronto.Feeds.Supervisor, poll: Application.fetch_env!(:slowronto, :poll_feeds)},
       # looks for a new schedule every day
       {Slowronto.Schedule.Updater, enabled: Application.fetch_env!(:slowronto, :update_schedule)},
+      # keeps the next trains and line states ready
+      {Slowronto.Subway, enabled: Application.fetch_env!(:slowronto, :watch_subway)},
       # the web server, it needs everything above to be ready
       SlowrontoWeb.Endpoint,
       # sends new data to every open browser, so it needs the web server first

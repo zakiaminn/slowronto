@@ -1,7 +1,7 @@
 # Code Created by: Zaki Amin Ahmad
 # December 23, 2026
 # city_map.ex
-# Turns platforms into stations and tracks that can be drawn on a map
+# Turns platforms into stations and tracks that can be drawn on a map, and says where each platform's trains go
 
 defmodule Slowronto.Schedule.CityMap do
   # stops is every platform and station, pairs is a list of {line, from platform, to platform}
@@ -26,8 +26,32 @@ defmodule Slowronto.Schedule.CityMap do
       |> Enum.group_by(&names[&1])
       |> Enum.map(fn {name, platforms} -> station(name, Enum.map(platforms, &by_id[&1])) end)
 
-    # sort both so the answer is always the same
-    %{stations: Enum.sort_by(stations, & &1.name), tracks: Enum.sort(tracks)}
+    # where trains go next from each platform
+    next = pairs |> Enum.sort() |> Map.new(fn {line, from, to} -> {{line, from}, to} end)
+
+    # each platform trains leave from, with its station, its line and the last station on the way
+    platforms =
+      for {line, from} <- Map.keys(next) do
+        [from, names[from], line, names[last_stop(next, line, from, MapSet.new())]]
+      end
+
+    # sort them so the answer is always the same
+    %{
+      stations: Enum.sort_by(stations, & &1.name),
+      tracks: Enum.sort(tracks),
+      platforms:
+        Enum.sort_by(platforms, fn [id, name, line, toward] -> {name, line, toward, id} end)
+    }
+  end
+
+  # follows the trains from one platform to the next until the line ends
+  defp last_stop(next, line, here, seen) do
+    # the platform after this one
+    there = next[{line, here}]
+    # stop at the end, or when we go in a circle
+    if there == nil or there in seen,
+      do: here,
+      else: last_stop(next, line, there, MapSet.put(seen, here))
   end
 
   # some platforms are missing their station, so we go by name and not by id

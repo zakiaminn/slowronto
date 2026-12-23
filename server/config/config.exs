@@ -55,6 +55,9 @@ config :slowronto, :update_schedule, true
 # ask the TTC for live data while the server runs
 config :slowronto, :poll_feeds, true
 
+# work out the next trains and line states while the server runs
+config :slowronto, :watch_subway, true
+
 # use Jason to read and write JSON
 config :phoenix, :json_library, Jason
 

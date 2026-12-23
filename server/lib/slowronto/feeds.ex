@@ -69,6 +69,28 @@ defmodule Slowronto.Feeds do
     end)
   end
 
+  # the alerts that are active right now
+  def active_alerts(now) do
+    # ask for the last good ones
+    case latest(:subway_alerts) do
+      # keep the active ones
+      {:ok, alerts, _made_at} -> Enum.filter(alerts, &active?(&1.periods, now))
+      # we never got any
+      :none -> []
+    end
+  end
+
+  # an alert with no times is always active
+  defp active?([], _now), do: true
+
+  # check if now is inside any of its times
+  defp active?(periods, now) do
+    Enum.any?(periods, fn {first, last} ->
+      # a missing or zero time means there is no limit on that side
+      (first in [nil, 0] or first <= now) and (last in [nil, 0] or now <= last)
+    end)
+  end
+
   # we never got any data
   defp state(nil), do: :no_data
   # it is too old to call live

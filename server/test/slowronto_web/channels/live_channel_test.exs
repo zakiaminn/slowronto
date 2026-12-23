@@ -14,6 +14,7 @@ defmodule SlowrontoWeb.LiveChannelTest do
   # shorter names for the modules we use
   alias Slowronto.Feeds
   alias Slowronto.Feeds.{Decoder, Store}
+  alias Slowronto.Subway.Board
   alias SlowrontoWeb.{BrowserSocket, LiveData, LiveUpdates}
 
   # the web server the tests talk to
@@ -60,7 +61,7 @@ defmodule SlowrontoWeb.LiveChannelTest do
     # it gets one message with all of it
     assert_push "update", update
     # the bus with a line, rounded, and not the two that are not on a trip
-    assert update.vehicles == [["4401", "501", 43.6512, -79.3923]]
+    assert update.vehicles == [["4401", 43.6512, -79.3923]]
     # only the parts of the alert it needs
     assert update.alerts == [%{id: "1", effect: :no_service, text: "words", lines: ["1"]}]
     # how old things are, with nothing for feeds we never got
@@ -89,7 +90,7 @@ defmodule SlowrontoWeb.LiveChannelTest do
     Feeds.announce(:surface_vehicles)
     # both browsers hear about it, without the alerts because they did not change
     for _ <- 1..2 do
-      assert_push "update", %{vehicles: [["4401", "504", _, _]]} = update
+      assert_push "update", %{vehicles: [["4401", 43.6512, _]]} = update
       refute Map.has_key?(update, :alerts)
     end
 
@@ -98,6 +99,28 @@ defmodule SlowrontoWeb.LiveChannelTest do
     Feeds.announce(:subway_trips)
     assert_push "update", %{ages: %{subway_trips: _}} = update
     assert update |> Map.keys() |> Enum.sort() == [:ages, :old_after]
+  end
+
+  test "arrivals are sent as seconds from now", %{now: now} do
+    # one platform with two trains, and a line that is running
+    board = %{
+      arrivals: %{"A" => [now + 60, now + 240]},
+      gaps: %{"A" => 151},
+      lines: %{"1" => :running}
+    }
+
+    # it was worked out a while ago, which must not matter
+    Store.put_data(:subway_now, board, now - 25)
+
+    # a new browser gets it
+    everything = LiveData.everything(now + 10)
+    assert everything.arrivals == %{"A" => [50, 230]}
+    assert everything.gaps == %{"A" => 151}
+    assert everything.lines == %{"1" => :running}
+
+    # open browsers get only this part and the ages
+    keys = LiveData.changed(:subway_now, now) |> Map.keys() |> Enum.sort()
+    assert keys == [:ages, :arrivals, :gaps, :lines, :old_after]
   end
 
   test "only alerts that are active now are sent", %{now: now} do
@@ -123,6 +146,13 @@ defmodule SlowrontoWeb.LiveChannelTest do
     # the real alert
     {:ok, alerts, _} = Decoder.decode(:alerts, recorded("subway_alerts"), now)
     Store.put_data(:subway_alerts, alerts, now)
+
+    # the next trains, worked out from real predictions, and a gap for each platform
+    {:ok, trips, made_at} = Decoder.decode(:trips, recorded("subway_trips"), 0)
+    platforms = for trip <- trips, stop <- trip.stops, uniq: true, do: stop.stop_id
+    times = Map.new(platforms, &{{"1", &1, "next"}, %{gap_seconds: 151.0}})
+    info = %{trips: trips, trips_live?: true, alerts: [], lines: ~w(1 2 4 5 6), times: times}
+    Store.put_data(:subway_now, Board.build(info, made_at), now)
 
     # turn it into the text that goes over the network
     message = Jason.encode!(LiveData.everything(now))
@@ -158,6 +188,6 @@ defmodule SlowrontoWeb.LiveChannelTest do
     # new data still gets to the browser, on the same connection
     Store.put_data(:surface_vehicles, [vehicle("510")], now)
     Feeds.announce(:surface_vehicles)
-    assert_push "update", %{vehicles: [["4401", "510", _, _]]}
+    assert_push "update", %{vehicles: [["4401", 43.6512, _]]}
   end
 end

@@ -20,6 +20,10 @@ defmodule SlowrontoWeb.MapControllerTest do
     assert %{"stations" => stations, "tracks" => tracks} = json_response(conn, 200)
     assert length(stations) == 3
     assert tracks == [["1", "First", "Second"], ["1", "Second", "Third"]]
+    # the two platforms trains leave from, both going to the last station
+    assert [["A", "First", "1", "Third"], ["B", "Second", "1", "Third"]] =
+             json_response(conn, 200)["platforms"]
+
     # browsers may keep it for a while
     assert get_resp_header(conn, "cache-control") == ["public, max-age=300"]
   end

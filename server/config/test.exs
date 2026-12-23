@@ -30,6 +30,9 @@ config :slowronto, :update_schedule, false
 # tests never ask the TTC for live data
 config :slowronto, :poll_feeds, false
 
+# tests start the subway process themselves when they need it
+config :slowronto, :watch_subway, false
+
 # tests get made-up answers instead of using the web
 config :slowronto, :http,
   # send every request to the test's own answers
