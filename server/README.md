@@ -1,18 +1,32 @@
-# Slowronto
+<!-- Code Created by: Zaki Amin Ahmad
+December 23, 2026
+README.md
+How to run the Slowronto server on your own computer -->
 
-To start your Phoenix server:
+# Slowronto server
 
-* Run `mix setup` to install and setup dependencies
-* Start Phoenix endpoint with `mix phx.server` or inside IEx with `iex -S mix phx.server`
+You need Elixir 1.17 or newer. Run these from this folder.
 
-Now you can visit [`localhost:4000`](http://localhost:4000) from your browser.
+Get everything ready the first time:
 
-Ready to run in production? Please [check our deployment guides](https://phoenix.hexdocs.pm/deployment.html).
+```bash
+mix setup
+```
 
-## Learn more
+Start the site, then open http://localhost:4000:
 
-* Official website: https://www.phoenixframework.org/
-* Guides: https://phoenix.hexdocs.pm/overview.html
-* Docs: https://phoenix.hexdocs.pm
-* Forum: https://elixirforum.com/c/phoenix-forum
-* Source: https://github.com/phoenixframework/phoenix
+```bash
+mix phx.server
+```
+
+Run the tests:
+
+```bash
+mix test
+```
+
+Check everything before a commit:
+
+```bash
+mix precommit
+```

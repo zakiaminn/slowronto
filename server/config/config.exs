@@ -1,45 +1,53 @@
-# This file is responsible for configuring your application
-# and its dependencies with the aid of the Config module.
-#
-# This configuration file is loaded before any dependency and
-# is restricted to this project.
+# Code Created by: Zaki Amin Ahmad
+# December 23, 2026
+# config.exs
+# Settings shared by development, tests and production
 
-# General application configuration
+# lets us use the config command
 import Config
 
-config :slowronto,
-  ecto_repos: [Slowronto.Repo],
-  generators: [timestamp_type: :utc_datetime]
+# tell the app which database module it has
+config :slowronto, ecto_repos: [Slowronto.Repo]
 
-# Configure the endpoint
+# settings for the web server
 config :slowronto, SlowrontoWeb.Endpoint,
+  # the address used when making links
   url: [host: "localhost"],
+  # use Bandit as the web server
   adapter: Bandit.PhoenixAdapter,
+  # which modules make the error pages
   render_errors: [
+    # one for web pages and one for JSON
     formats: [html: SlowrontoWeb.ErrorHTML, json: SlowrontoWeb.ErrorJSON],
+    # do not wrap errors in the normal page
     layout: false
   ],
-  pubsub_server: Slowronto.PubSub,
-  live_view: [signing_salt: "W/qcpSz+"]
+  # the message system that will push updates to browsers
+  pubsub_server: Slowronto.PubSub
 
-# Configure esbuild (the version is required)
+# settings for building the browser files
 config :esbuild,
+  # the esbuild version to use
   version: "0.25.4",
+  # the build for our app
   slowronto: [
-    args:
-      ~w(js/app.js --bundle --target=es2022 --outdir=../priv/static/assets/js --external:/fonts/* --external:/images/* --alias:@=.),
+    # bundle the TypeScript and CSS into the static folder
+    args: ~w(js/app.ts css/app.css --bundle --target=es2022 --outdir=../priv/static/assets),
+    # run it from the assets folder
     cd: Path.expand("../assets", __DIR__),
+    # lets TypeScript import from our Elixir packages
     env: %{"NODE_PATH" => [Path.expand("../deps", __DIR__), Mix.Project.build_path()]}
   ]
 
-# Configure Elixir's Logger
+# how each log line looks
 config :logger, :default_formatter,
+  # time, extra details, level and then the message
   format: "$time $metadata[$level] $message\n",
+  # include the id of the web request
   metadata: [:request_id]
 
-# Use Jason for JSON parsing in Phoenix
+# use Jason to read and write JSON
 config :phoenix, :json_library, Jason
 
-# Import environment specific config. This must remain at the bottom
-# of this file so it overrides the configuration defined above.
+# load the settings for dev, test or prod, this has to stay last
 import_config "#{config_env()}.exs"

@@ -1,41 +1,31 @@
-# The directory Mix will write compiled artifacts to.
+# Code Created by: Zaki Amin Ahmad
+# December 23, 2026
+# .gitignore
+# Lists the server files git should leave out of the repo
+
+# compiled code
 /_build/
-
-# If you run "mix test --cover", coverage assets end up here.
+# test coverage reports
 /cover/
-
-# The directory Mix downloads your dependencies sources to.
+# downloaded packages
 /deps/
-
-# Where 3rd-party dependencies like ExDoc output generated docs.
+# generated docs
 /doc/
-
-# Ignore .fetch files in case you like to edit your project deps locally.
+# marker file for package downloads
 /.fetch
-
-# If the VM crashes, it generates a dump, let's ignore it too.
+# crash reports from Erlang
 erl_crash.dump
-
-# Also ignore archive artifacts (built via "mix archive.build").
+# packaged archives
 *.ez
-
-# Temporary files, for example, from tests.
+# temporary files
 /tmp/
-
-# Ignore package tarball (built via "mix hex.build").
-slowronto-*.tar
-
-# Ignore assets that are produced by build tools.
+# built browser files
 /priv/static/assets/
-
-# Ignore digested assets cache.
+# list of built browser files
 /priv/static/cache_manifest.json
-
-# In case you use Node.js/npm, you want to ignore these.
-npm-debug.log
+# javascript packages
 /assets/node_modules/
-
-# Database files
+# database files
 *.db
+# extra files SQLite makes beside the database
 *.db-*
-

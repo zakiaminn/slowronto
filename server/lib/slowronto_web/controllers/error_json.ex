@@ -1,21 +1,12 @@
+# Code Created by: Zaki Amin Ahmad
+# December 23, 2026
+# error_json.ex
+# Makes the error answers for code that asks for JSON
+
 defmodule SlowrontoWeb.ErrorJSON do
-  @moduledoc """
-  This module is invoked by your endpoint in case of errors on JSON requests.
-
-  See config/config.exs.
-  """
-
-  # If you want to customize a particular status code,
-  # you may add your own clauses, such as:
-  #
-  # def render("500.json", _assigns) do
-  #   %{errors: %{detail: "Internal Server Error"}}
-  # end
-
-  # By default, Phoenix returns the status message from
-  # the template name. For example, "404.json" becomes
-  # "Not Found".
+  # turns a name like "404.json" into a small JSON answer
   def render(template, _assigns) do
+    # put the words for the code inside the answer
     %{errors: %{detail: Phoenix.Controller.status_message_from_template(template)}}
   end
 end

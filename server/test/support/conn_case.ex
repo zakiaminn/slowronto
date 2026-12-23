@@ -1,38 +1,33 @@
+# Code Created by: Zaki Amin Ahmad
+# December 23, 2026
+# conn_case.ex
+# Shared setup for tests that load pages
+
 defmodule SlowrontoWeb.ConnCase do
-  @moduledoc """
-  This module defines the test case to be used by
-  tests that require setting up a connection.
-
-  Such tests rely on `Phoenix.ConnTest` and also
-  import other functionality to make it easier
-  to build common data structures and query the data layer.
-
-  Finally, if the test case interacts with the database,
-  we enable the SQL sandbox, so changes done to the database
-  are reverted at the end of every test. If you are using
-  PostgreSQL, you can even run database tests asynchronously
-  by setting `use SlowrontoWeb.ConnCase, async: true`, although
-  this option is not recommended for other databases.
-  """
-
+  # lets other tests build on this one
   use ExUnit.CaseTemplate
 
+  # added to every test file that uses this
   using do
     quote do
-      # The default endpoint for testing
+      # the web server the tests talk to
       @endpoint SlowrontoWeb.Endpoint
 
+      # checks our links when compiling
       use SlowrontoWeb, :verified_routes
 
-      # Import conveniences for testing with connections
+      # tools for working with a web request
       import Plug.Conn
+      # tools for making test requests
       import Phoenix.ConnTest
-      import SlowrontoWeb.ConnCase
     end
   end
 
+  # runs before each test
   setup tags do
+    # get a clean database connection
     Slowronto.DataCase.setup_sandbox(tags)
+    # give the test an empty request to start from
     {:ok, conn: Phoenix.ConnTest.build_conn()}
   end
 end

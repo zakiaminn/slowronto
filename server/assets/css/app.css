@@ -1,0 +1,23 @@
+/* Code Created by: Zaki Amin Ahmad
+ * December 23, 2026
+ * app.css
+ * The styles for the site, only the basics until the map is built
+ */
+
+/* the whole page */
+body {
+  /* no white border around the page */
+  margin: 0;
+  /* the dark background */
+  background: #0d0e12;
+  /* light text that is easy to read on it */
+  color: #f4f4f0;
+  /* use the font the phone or computer already has */
+  font-family: system-ui, sans-serif;
+}
+
+/* the main part of the page */
+main {
+  /* keep the words away from the edges */
+  padding: 24px;
+}

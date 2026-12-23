@@ -1,32 +1,31 @@
+# Code Created by: Zaki Amin Ahmad
+# December 23, 2026
+# test.exs
+# Settings for running the tests
+
+# lets us use the config command
 import Config
 
-# Configure your database
-#
-# The MIX_TEST_PARTITION environment variable can be used
-# to provide built-in test partitioning in CI environment.
-# Run `mix help test` for more information.
+# the test database
 config :slowronto, Slowronto.Repo,
+  # keep it apart from the development one
   database: Path.expand("../slowronto_test.db", __DIR__),
+  # how many connections to keep open
   pool_size: 5,
+  # undo database changes after every test
   pool: Ecto.Adapters.SQL.Sandbox
 
-# We don't run a server during test. If one is required,
-# you can enable the server option below.
+# the web server settings for tests
 config :slowronto, SlowrontoWeb.Endpoint,
+  # a different port so tests never clash with development
   http: [ip: {127, 0, 0, 1}, port: 4002],
+  # signs data, this one is only for tests
   secret_key_base: "LIe92XuE3Iy4fl6l4Kz0uxxKLRAGb2QcWMAkKeXvQKUzDxtW76ZQLDczdP83pwiz",
+  # tests do not need a real server running
   server: false
 
-# Print only warnings and errors during test
+# only show warnings and errors
 config :logger, level: :warning
 
-# Initialize plugs at runtime for faster test compilation
+# set up web steps when they run so compiling is faster
 config :phoenix, :plug_init_mode, :runtime
-
-# Enable helpful, but potentially expensive runtime checks
-config :phoenix_live_view,
-  enable_expensive_runtime_checks: true
-
-# Sort query params output of verified routes for robust url comparisons
-config :phoenix,
-  sort_verified_routes_query_params: true

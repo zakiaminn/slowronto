@@ -1,58 +1,33 @@
+# Code Created by: Zaki Amin Ahmad
+# December 23, 2026
+# data_case.ex
+# Shared setup for tests that use the database
+
 defmodule Slowronto.DataCase do
-  @moduledoc """
-  This module defines the setup for tests requiring
-  access to the application's data layer.
-
-  You may define functions here to be used as helpers in
-  your tests.
-
-  Finally, if the test case interacts with the database,
-  we enable the SQL sandbox, so changes done to the database
-  are reverted at the end of every test. If you are using
-  PostgreSQL, you can even run database tests asynchronously
-  by setting `use Slowronto.DataCase, async: true`, although
-  this option is not recommended for other databases.
-  """
-
+  # lets other tests build on this one
   use ExUnit.CaseTemplate
 
+  # added to every test file that uses this
   using do
     quote do
+      # lets tests write Repo instead of the full name
       alias Slowronto.Repo
-
-      import Ecto
-      import Ecto.Changeset
-      import Ecto.Query
-      import Slowronto.DataCase
     end
   end
 
+  # runs before each test
   setup tags do
+    # get a clean database connection
     Slowronto.DataCase.setup_sandbox(tags)
+    # say it worked
     :ok
   end
 
-  @doc """
-  Sets up the sandbox based on the test tags.
-  """
+  # gives the test a connection that undoes its changes at the end
   def setup_sandbox(tags) do
+    # start the connection, shared unless the test runs beside others
     pid = Ecto.Adapters.SQL.Sandbox.start_owner!(Slowronto.Repo, shared: not tags[:async])
+    # give it back when the test ends
     on_exit(fn -> Ecto.Adapters.SQL.Sandbox.stop_owner(pid) end)
-  end
-
-  @doc """
-  A helper that transforms changeset errors into a map of messages.
-
-      assert {:error, changeset} = Accounts.create_user(%{password: "short"})
-      assert "password is too short" in errors_on(changeset).password
-      assert %{password: ["password is too short"]} = errors_on(changeset)
-
-  """
-  def errors_on(changeset) do
-    Ecto.Changeset.traverse_errors(changeset, fn {message, opts} ->
-      Regex.replace(~r"%{(\w+)}", message, fn _, key ->
-        opts |> Keyword.get(String.to_existing_atom(key), key) |> to_string()
-      end)
-    end)
   end
 end

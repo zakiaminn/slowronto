@@ -1,41 +1,49 @@
+# Code Created by: Zaki Amin Ahmad
+# December 23, 2026
+# application.ex
+# Starts every part of the server and restarts any part that crashes
+
 defmodule Slowronto.Application do
-  # See https://elixir.hexdocs.pm/Application.html
-  # for more information on OTP Applications
+  # leave this module out of the generated docs
   @moduledoc false
 
+  # makes this the module that starts the app
   use Application
 
+  # runs when the app starts
   @impl true
   def start(_type, _args) do
+    # the parts to start, in this order
     children = [
-      SlowrontoWeb.Telemetry,
+      # the database
       Slowronto.Repo,
+      # brings the database tables up to date
       {Ecto.Migrator,
        repos: Application.fetch_env!(:slowronto, :ecto_repos), skip: skip_migrations?()},
-      {DNSCluster, query: Application.get_env(:slowronto, :dns_cluster_query) || :ignore},
+      # passes messages between parts of the server
       {Phoenix.PubSub, name: Slowronto.PubSub},
-      # Start a worker by calling: Slowronto.Worker.start_link(arg)
-      # {Slowronto.Worker, arg},
-      # Start to serve requests, typically the last entry
+      # the web server goes last so everything else is ready first
       SlowrontoWeb.Endpoint
     ]
 
-    # See https://elixir.hexdocs.pm/Supervisor.html
-    # for other strategies and supported options
+    # if one part crashes, restart only that part
     opts = [strategy: :one_for_one, name: Slowronto.Supervisor]
+    # start them all
     Supervisor.start_link(children, opts)
   end
 
-  # Tell Phoenix to update the endpoint configuration
-  # whenever the application is updated.
+  # runs when the settings change while the app is on
   @impl true
   def config_change(changed, _new, removed) do
+    # pass the new settings to the web server
     SlowrontoWeb.Endpoint.config_change(changed, removed)
+    # say it worked
     :ok
   end
 
+  # only a built release updates the tables by itself
   defp skip_migrations?() do
-    # By default, sqlite migrations are run when using a release
+    # RELEASE_NAME is only set inside a release
     System.get_env("RELEASE_NAME") == nil
   end
 end

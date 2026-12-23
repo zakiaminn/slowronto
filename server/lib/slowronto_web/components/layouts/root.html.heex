@@ -1,16 +1,26 @@
+<%!-- Code Created by: Zaki Amin Ahmad
+December 23, 2026
+root.html.heex
+The outside of every page: the title, the styles and the browser code --%>
 <!DOCTYPE html>
 <html lang="en">
   <head>
+    <%!-- lets us use any letter or symbol --%>
     <meta charset="utf-8" />
+    <%!-- makes the page fit phone screens --%>
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="csrf-token" content={get_csrf_token()} />
-    <.live_title default="Slowronto" suffix=" · Phoenix Framework" phx-no-format>{assigns[:page_title]}</.live_title>
-    <link phx-track-static rel="stylesheet" href={~p"/assets/css/app.css"} />
-    <link phx-track-static rel="stylesheet" href={~p"/assets/default.css"} />
-    <script defer phx-track-static type="text/javascript" src={~p"/assets/js/app.js"}>
+    <%!-- the name on the browser tab --%>
+    <title>Slowronto</title>
+    <%!-- an empty icon so the browser does not look for one --%>
+    <link rel="icon" href="data:," />
+    <%!-- our styles --%>
+    <link rel="stylesheet" href={~p"/assets/css/app.css"} />
+    <%!-- our browser code, it runs after the page loads --%>
+    <script defer src={~p"/assets/js/app.js"}>
     </script>
   </head>
   <body>
+    <%!-- the page itself goes here --%>
     {@inner_content}
   </body>
 </html>
