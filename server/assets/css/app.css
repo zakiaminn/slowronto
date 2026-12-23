@@ -73,6 +73,8 @@ h1 {
   margin: 6px 0 0;
   font-size: clamp(1.05rem, 2.2vw, 1.35rem);
   line-height: 1.35;
+  /* both lines about as long, so no word is left alone */
+  text-wrap: balance;
 }
 
 /* the note that a delay is made up, dark on light so nobody misses it */

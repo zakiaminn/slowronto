@@ -78,8 +78,8 @@ export class MapView {
   private goal: Float64Array
   // when the last change started
   private changedAt = -Infinity
-  // the parts that get a label, and where their minutes go
-  private labels: { delay: Delay; spot: Point }[] = []
+  // the parts that get a label, where their minutes go, and if the track there goes more across than up
+  private labels: { delay: Delay; spot: Point; flat: boolean }[] = []
   // the track pieces with no trains
   private stopped = new Set<number>()
   // where each bus is and where it was, by its id
@@ -126,7 +126,7 @@ export class MapView {
       if (delay.kind === "no_service") for (const piece of pieces) this.stopped.add(piece)
       // both directions share a track, and two labels on it could not be read, the list still has both
       if (pieces.length > 0 && !pieces.some((piece) => taken.has(piece))) {
-        this.labels.push({ delay, spot: this.clearSpot(pieces) })
+        this.labels.push({ delay, ...this.clearSpot(pieces) })
       }
       for (const piece of pieces) taken.add(piece)
     }
@@ -137,17 +137,22 @@ export class MapView {
     this.plan()
   }
 
-  // finds the station on a slow part that is furthest from all other tracks, so the minutes have room
-  private clearSpot(pieces: number[]): Point {
-    const others = this.tracks.filter((_, i) => !pieces.includes(i))
-    // how much room a place has
-    const room = (place: Point) => Math.min(...others.map((track) => distanceToTrack(place.x, place.y, track)))
-    // compare the middle of every slow piece
+  // finds a place on a slow part where the minutes have room
+  private clearSpot(pieces: number[]): { spot: Point; flat: boolean } {
+    // the middle of every slow piece
     const middles = pieces.map((i) => {
       const { from: a, to: b } = this.tracks[i]
       return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
     })
-    return middles.reduce((best, place) => (room(place) > room(best) ? place : best), middles[0])
+    const [first, last] = [this.tracks[pieces[0]], this.tracks[pieces[pieces.length - 1]]]
+    // under a flat track the middle is best, because the names are at the ends
+    if (Math.abs(first.from.x - last.to.x) > 2 * Math.abs(first.from.y - last.to.y)) {
+      return { spot: middles[Math.floor(middles.length / 2)], flat: true }
+    }
+    // beside a steep one it is the place that is furthest from all other tracks
+    const others = this.tracks.filter((_, i) => !pieces.includes(i))
+    const room = (place: Point) => Math.min(...others.map((track) => distanceToTrack(place.x, place.y, track)))
+    return { spot: middles.reduce((best, place) => (room(place) > room(best) ? place : best)), flat: false }
   }
 
   // moves the buses and streetcars to their new places
@@ -239,10 +244,10 @@ export class MapView {
     // move the tracks a bit closer to where they should be, or all the way when it is almost there
     const missing = this.coveredGoal - this.covered
     this.covered = this.still.matches || Math.abs(missing) < 1 ? this.coveredGoal : this.covered + missing * 0.18
-    // draw it, the title covers the top and the buttons the bottom
+    // draw it, the title covers the top, and the buttons and the lowest name need the bottom
     const { clientWidth: width, clientHeight: height } = this.canvas
     this.resize(width, height)
-    this.fit(width, height, Math.min(190, height * 0.28), 70 + this.covered)
+    this.fit(width, height, Math.min(190, height * 0.28), 90 + this.covered)
     this.draw(time, width, height)
     // keep going until everything has arrived
     const gliding = !this.still.matches && time - this.vehiclesAt < GLIDE_TIME
@@ -431,7 +436,9 @@ export class MapView {
       const { x, y } = this.place(station)
       this.write(`Line ${line}`, x, y + side * 14 * size, `600 ${12 * size}px ${FONT}`, COLOURS.text, width)
     }
-    for (const { delay, spot } of this.labels) {
+    // slow parts that touch share a station, and its name is only needed once
+    const written = new Set<string>()
+    for (const { delay, spot, flat } of this.labels) {
       const { kind, from, to, minutes } = delay
       // the names at both ends, above the higher one and below the lower one
       const ends = [from, to].flatMap((name) => {
@@ -440,13 +447,19 @@ export class MapView {
       })
       ends.sort((a, b) => a.y - b.y)
       for (const [i, { name, x, y }] of ends.entries()) {
+        if (written.has(name)) continue
+        written.add(name)
         const side = i === 0 ? -1 : 1
         this.write(name, x, y + side * 14 * size, `600 ${13 * size}px ${FONT}`, COLOURS.text, width)
       }
-      // the minutes go to the right of the clear spot
       const { x, y } = this.place(spot)
       const words = kind === "no_service" ? "No service" : `${minutes} min slower`
       const font = `700 ${17 * size}px ${FONT}`
+      // under a flat track, or to the right of a steep one
+      if (flat) {
+        this.write(words, x, y + 22 * size, font, COLOURS.hot, width)
+        continue
+      }
       // half the width of the words, because they are written from their middle
       this.pen.font = font
       const half = this.pen.measureText(words).width / 2
