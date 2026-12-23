@@ -22,6 +22,10 @@ defmodule Slowronto.Application do
        repos: Application.fetch_env!(:slowronto, :ecto_repos), skip: skip_migrations?()},
       # passes messages between parts of the server
       {Phoenix.PubSub, name: Slowronto.PubSub},
+      # runs one-time jobs, a job that crashes does not hurt anything else
+      {Task.Supervisor, name: Slowronto.TaskSupervisor},
+      # looks for a new schedule every day
+      {Slowronto.Schedule.Updater, enabled: Application.fetch_env!(:slowronto, :update_schedule)},
       # the web server goes last so everything else is ready first
       SlowrontoWeb.Endpoint
     ]

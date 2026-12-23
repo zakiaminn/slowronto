@@ -1,0 +1,139 @@
+# Code Created by: Zaki Amin Ahmad
+# December 23, 2026
+# schedule.ex
+# Answers questions about what is normal right now, the rest of the server only talks to this file
+
+defmodule Slowronto.Schedule do
+  # lets us write database questions in Elixir
+  import Ecto.Query
+
+  # shorter names for the modules we use
+  alias Slowronto.Repo
+  alias Slowronto.Schedule.{Day, Normal, Stop, Version}
+
+  # the time zone for everything in this project
+  @time_zone "America/Toronto"
+  # trains before this time belong to the night before
+  # the latest train we saw is 4:22 on New Year's and the earliest is 4:55
+  @day_starts ~T[04:30:00]
+
+  # says if we already have the file from this time
+  def imported?(source_updated_at) do
+    # look for a version with the same time
+    Repo.exists?(from v in Version, where: v.source_updated_at == ^source_updated_at)
+  end
+
+  # finds the schedule to use on a date, or nil if we have none
+  def version_for(date) do
+    # the newest one that has trains on this exact date
+    # a schedule for next month waits its turn, even if one stray date is in it
+    covers =
+      from v in Version,
+        join: d in Day,
+        on: d.version_id == v.id and d.date == ^date,
+        order_by: [desc: v.id],
+        limit: 1
+
+    # if none has it, use the one that ended last
+    Repo.one(covers) ||
+      Repo.one(from v in Version, order_by: [desc: v.ends_on, desc: v.id], limit: 1)
+  end
+
+  # gives back the normal times for this moment
+  # times is a map from {line, from platform, to platform} to its ride and gap in seconds
+  # an empty map means no trains are planned this hour
+  def normal_now(now \\ DateTime.utc_now()) do
+    # the service day and hour, which are not always the calendar ones
+    {date, hour} = service_time(now)
+
+    # find the right schedule
+    case version_for(date) do
+      # we never imported one
+      nil ->
+        {:error, :no_schedule}
+
+      # we have one
+      version ->
+        # the kind of day it is, and if we had to guess
+        {day_type, guessed?} = day_type(version, date)
+
+        # all the pairs for this kind of day and hour
+        rows =
+          Repo.all(
+            from n in Normal,
+              where: n.version_id == ^version.id and n.day_type == ^day_type and n.hour == ^hour
+          )
+
+        # hand back the answer
+        {:ok,
+         %{
+           # which schedule it came from
+           version_id: version.id,
+           # true when no schedule has this date and we are guessing
+           out_of_date: guessed?,
+           # the normal ride and gap for each pair
+           times:
+             Map.new(rows, fn row ->
+               {{row.line, row.from_stop, row.to_stop},
+                %{ride_seconds: row.ride_seconds, gap_seconds: row.gap_seconds}}
+             end)
+         }}
+    end
+  end
+
+  # gives back every platform and station in a schedule
+  def stops(version_id), do: Repo.all(from s in Stop, where: s.version_id == ^version_id)
+
+  # turns a moment into a service day and an hour, 1 a.m. on Friday is hour 25 of Thursday
+  def service_time(now) do
+    # use Toronto time
+    local = DateTime.shift_zone!(now, @time_zone)
+    # today's date
+    today = DateTime.to_date(local)
+    # early morning still belongs to yesterday
+    early? = Time.compare(DateTime.to_time(local), @day_starts) == :lt
+    # pick the service day
+    date = if early?, do: Date.add(today, -1), else: today
+    # schedules count from 12 hours before noon, which stays right when the clocks change
+    start = date |> DateTime.new!(~T[12:00:00], @time_zone) |> DateTime.add(-12, :hour)
+    # count the full hours since then
+    {date, div(DateTime.diff(local, start), 3600)}
+  end
+
+  # finds the kind of day for a date, and says if it is a guess
+  defp day_type(version, date) do
+    # every date in the schedule and its kind
+    days = Repo.all(from d in Day, where: d.version_id == ^version.id, order_by: [desc: d.date])
+
+    # look for the date itself
+    case Enum.find(days, &(&1.date == date)) do
+      # it is not in the schedule, so use the usual kind for that part of the week
+      nil -> {usual_day_type(days, date), true}
+      # it is there
+      day -> {day.day_type, false}
+    end
+  end
+
+  # finds the most common kind of day, so one holiday does not decide for every Friday
+  defp usual_day_type(days, date) do
+    # dates from the same part of the week, newest first
+    alike = for day <- days, week_part(day.date) == week_part(date), do: day.day_type
+    # count each kind
+    counts = Enum.frequencies(alike)
+    # take the most common one, and the newest one when there is a tie
+    Enum.max_by(alike, &counts[&1], fn -> nil end) || hd(days).day_type
+  end
+
+  # splits the week into weekdays, Saturday and Sunday
+  defp week_part(date) do
+    # Monday is 1 and Sunday is 7
+    case Date.day_of_week(date) do
+      # Saturday has its own service
+      6 -> :saturday
+      # so does Sunday
+      7 -> :sunday
+      # the rest are the same
+      _ -> :weekday
+    end
+  end
+end
