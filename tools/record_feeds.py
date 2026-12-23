@@ -9,6 +9,8 @@ import argparse
 import csv
 # lets us shrink the files before saving them
 import gzip
+# lets us check that websites are who they say they are
+import ssl
 # lets us run one loop per feed at the same time
 import threading
 # lets us read the clock
@@ -22,6 +24,9 @@ from pathlib import Path
 # lets us use Toronto time
 from zoneinfo import ZoneInfo
 
+# gives us a list of trusted website certificates
+import certifi
+
 # the time zone for everything in this project
 TORONTO = ZoneInfo("America/Toronto")
 # how many seconds to wait between downloads of the same feed
@@ -30,6 +35,8 @@ POLL_SECONDS = 30
 MAX_WAIT_SECONDS = 300
 # tells the TTC who is asking, the default python one gets blocked
 USER_AGENT = "Slowronto/0.1 (student transit map project)"
+# checks websites using the trusted certificate list
+SECURE = ssl.create_default_context(cafile=certifi.where())
 # the name we use for each feed and where to get it
 FEEDS = {
     # predicted arrivals for the subway and LRT
@@ -50,7 +57,7 @@ def download(url):
     # build the request with our own user agent
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     # open the link and give up after 20 seconds
-    with urllib.request.urlopen(request, timeout=20) as response:
+    with urllib.request.urlopen(request, timeout=20, context=SECURE) as response:
         # hand back everything we got
         return response.read()
 

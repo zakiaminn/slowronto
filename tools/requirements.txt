@@ -1,0 +1,9 @@
+# Code Created by: Zaki Amin Ahmad
+# December 23, 2026
+# requirements.txt
+# The python packages the recording and analysis tools need
+
+# a list of trusted website certificates
+certifi
+# reads the live feed format
+gtfs-realtime-bindings
