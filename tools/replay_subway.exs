@@ -144,7 +144,8 @@ defmodule ReplaySubway do
   defp events(looks) do
     for(look <- looks, delay <- look.delays, do: {look.at, delay})
     |> Enum.group_by(fn {_at, delay} ->
-      {delay.direction.line, elem(delay.direction.platforms, 0)}
+      # slow and no service are never one event, even when one comes right after the other
+      {delay.direction.line, elem(delay.direction.platforms, 0), delay.kind}
     end)
     |> Enum.flat_map(fn {_direction, found} ->
       Enum.chunk_while(
