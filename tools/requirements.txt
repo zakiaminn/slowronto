@@ -7,3 +7,5 @@
 certifi
 # reads the live feed format
 gtfs-realtime-bindings
+# cuts and joins map shapes
+shapely
