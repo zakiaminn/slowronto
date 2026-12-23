@@ -118,6 +118,38 @@ defmodule Slowronto.Subway.DelaysTest do
     assert delays(60, edit: parked) == []
   end
 
+  test "a train that was parked all night is not hours late in the morning" do
+    directions = MadeUpLine.directions()
+    # it is at P5 for five hours, and then it goes one platform further every 2 minutes
+    history =
+      for minute <- 0..311, reduce: History.new() do
+        history ->
+          now = MadeUpLine.at(minute)
+
+          times =
+            for place <- 5..11, do: {place, MadeUpLine.at(min(minute, 300) + (place - 5) * 2)}
+
+          stops = for {place, time} <- times, time >= now, do: %{stop_id: "P#{place}", time: time}
+          train = %{line: "1", vehicle_id: "7", trip_id: "early", stops: stops}
+          History.add(history, directions, [train], now)
+      end
+
+    trips = History.trips(history, directions)
+    # the ride after P5 was measured and is fine
+    assert Enum.any?(trips, &(&1.extra != nil))
+    assert Delays.find(directions, trips, []) == []
+  end
+
+  test "times from weeks ago never turn into a delay" do
+    # Line 6 really sent these, the feed reader throws them out but this has to be safe too
+    ancient = fn trips, _minute ->
+      for trip <- trips,
+          do: %{trip | stops: Enum.map(trip.stops, &%{&1 | time: &1.time - 1_900_000})}
+    end
+
+    assert delays(60, edit: ancient) == []
+  end
+
   test "a slow line that loses all its trains is not called slow any more" do
     slow = {4, 8, 180}
     # one other line keeps the feed going

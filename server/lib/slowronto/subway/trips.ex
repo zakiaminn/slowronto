@@ -16,6 +16,8 @@ defmodule Slowronto.Subway.Trips do
   @same_train 45
   # a ride that ended more than this many seconds ago says nothing about right now
   @old_ride 1800
+  # a train that got to a platform longer ago than this was parked there, for example all night
+  @parked 3600
 
   # turns the normal times of this hour into directions, one for each line and way to go
   def directions(times) do
@@ -65,7 +67,7 @@ defmodule Slowronto.Subway.Trips do
         # without any train to follow we would only repeat old news
         trains?(direction, trains),
         # the trains on this side of this line
-        runs = runs(direction, trains),
+        runs = runs(direction, trains, now),
         # a train that others passed is parked, it must not count
         parked = parked(runs),
         moving = Enum.reject(runs, &(&1.train in parked)),
@@ -140,11 +142,15 @@ defmodule Slowronto.Subway.Trips do
     do: Enum.any?(places, fn {id, {state, _}} -> state != :gone and direction.places[id] end)
 
   # what each train did on its newest run in this direction
-  defp runs(direction, trains) do
+  defp runs(direction, trains, now) do
     for {{line, _vehicle} = train, places} <- trains, line == direction.line do
       # everywhere it has been, newest first, with nil for platforms of the other direction
       been =
-        for({id, {state, time}} <- places, state != :coming, do: {time, direction.places[id]})
+        for(
+          {id, {state, time}} <- places,
+          state != :coming and now - time <= @parked,
+          do: {time, direction.places[id]}
+        )
         |> Enum.sort(:desc)
 
       %{
