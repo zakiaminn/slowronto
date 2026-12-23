@@ -9,10 +9,12 @@ defmodule Slowronto.Schedule.UpdaterTest do
 
   # lets us catch log messages
   import ExUnit.CaptureLog
+  # lets us wait for something to happen
+  import Slowronto.Wait
 
   # shorter names for the modules we use
-  alias Slowronto.ScheduleZip
-  alias Slowronto.Schedule.{Source, Updater, Version}
+  alias Slowronto.{Http, ScheduleZip}
+  alias Slowronto.Schedule.{Updater, Version}
 
   # let every process use the made-up answers
   setup {Req.Test, :set_req_test_to_shared}
@@ -22,7 +24,7 @@ defmodule Slowronto.Schedule.UpdaterTest do
     # remember who the test is
     test = self()
 
-    Req.Test.stub(Source, fn conn ->
+    Req.Test.stub(Http, fn conn ->
       case conn.request_path do
         # the list of files
         "/api/3/action/package_show" ->
@@ -76,7 +78,7 @@ defmodule Slowronto.Schedule.UpdaterTest do
 
   test "says what went wrong when the city's site is down" do
     # every answer is an error
-    Req.Test.stub(Source, &Plug.Conn.send_resp(&1, 503, "down"))
+    Req.Test.stub(Http, &Plug.Conn.send_resp(&1, 503, "down"))
     # we get a reason and not a crash
     assert Updater.check() == {:error, "schedule list answered with code 503"}
   end
@@ -109,17 +111,5 @@ defmodule Slowronto.Schedule.UpdaterTest do
 
     # it told us about the bad file
     assert log =~ "schedule check failed, keeping the old one"
-  end
-
-  # tries again every 10 milliseconds, for up to 2 seconds
-  defp wait_until(check, tries \\ 200) do
-    cond do
-      # it happened
-      check.() -> :ok
-      # we waited long enough
-      tries == 0 -> flunk("waited too long")
-      # wait a little and try again
-      true -> Process.sleep(10) && wait_until(check, tries - 1)
-    end
   end
 end

@@ -27,10 +27,13 @@ config :slowronto, SlowrontoWeb.Endpoint,
 # tests never go looking for new schedules by themselves
 config :slowronto, :update_schedule, false
 
+# tests never ask the TTC for live data
+config :slowronto, :poll_feeds, false
+
 # tests get made-up answers instead of using the web
-config :slowronto, :schedule_http,
+config :slowronto, :http,
   # send every request to the test's own answers
-  plug: {Req.Test, Slowronto.Schedule.Source},
+  plug: {Req.Test, Slowronto.Http},
   # do not try again when an answer is an error
   retry: false
 

@@ -79,6 +79,8 @@ defmodule Slowronto.MixProject do
       {:unzip, "~> 0.13.0"},
       # reads csv files
       {:nimble_csv, "~> 1.3"},
+      # reads the live feed format
+      {:protobuf, "~> 0.17.1"},
       # knows about time zones and daylight saving
       {:tz, "~> 0.28.4"}
     ]

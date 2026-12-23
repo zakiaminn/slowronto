@@ -6,8 +6,6 @@
 defmodule Slowronto.Schedule.Source do
   # the page that lists the schedule files for all TTC lines, including the subway
   @package_url "https://ckan0.cf.opendata.inter.prod-toronto.ca/api/3/action/package_show?id=b811ead4-6eaf-4adb-8408-d389fb5a069c"
-  # tells the city who is asking
-  @user_agent "Slowronto/0.1 (student transit map project)"
 
   # asks for the current download link and when the file last changed
   def latest do
@@ -46,13 +44,6 @@ defmodule Slowronto.Schedule.Source do
     end
   end
 
-  # the settings every request shares
-  defp request do
-    # say who we are and wait up to a minute for each piece of the answer
-    [headers: [user_agent: @user_agent], receive_timeout: 60_000]
-    # tests add their own settings here so they never use the web
-    |> Keyword.merge(Application.get_env(:slowronto, :schedule_http, []))
-    # build the request
-    |> Req.new()
-  end
+  # wait up to a minute for each piece of the answer because the file is big
+  defp request, do: Slowronto.Http.request(receive_timeout: 60_000)
 end

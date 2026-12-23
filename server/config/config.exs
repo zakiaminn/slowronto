@@ -52,6 +52,9 @@ config :elixir, :time_zone_database, Tz.TimeZoneDatabase
 # look for new schedules while the server runs
 config :slowronto, :update_schedule, true
 
+# ask the TTC for live data while the server runs
+config :slowronto, :poll_feeds, true
+
 # use Jason to read and write JSON
 config :phoenix, :json_library, Jason
 
