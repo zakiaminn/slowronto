@@ -37,7 +37,7 @@ defmodule SlowrontoWeb.LiveChannelTest do
   end
 
   # one bus, with a line or without
-  defp vehicle(line), do: %{line: line, lat: 43.651234, lon: -79.392345}
+  defp vehicle(line), do: %{vehicle_id: "4401", line: line, lat: 43.651234, lon: -79.392345}
 
   # one alert that is active between two times
   defp alert(id, periods),
@@ -60,7 +60,7 @@ defmodule SlowrontoWeb.LiveChannelTest do
     # it gets one message with all of it
     assert_push "update", update
     # the bus with a line, rounded, and not the two that are not on a trip
-    assert update.vehicles == [["501", 43.6512, -79.3923]]
+    assert update.vehicles == [["4401", "501", 43.6512, -79.3923]]
     # only the parts of the alert it needs
     assert update.alerts == [%{id: "1", effect: :no_service, text: "words", lines: ["1"]}]
     # how old things are, with nothing for feeds we never got
@@ -89,7 +89,7 @@ defmodule SlowrontoWeb.LiveChannelTest do
     Feeds.announce(:surface_vehicles)
     # both browsers hear about it, without the alerts because they did not change
     for _ <- 1..2 do
-      assert_push "update", %{vehicles: [["504", _, _]]} = update
+      assert_push "update", %{vehicles: [["4401", "504", _, _]]} = update
       refute Map.has_key?(update, :alerts)
     end
 
@@ -128,8 +128,8 @@ defmodule SlowrontoWeb.LiveChannelTest do
     message = Jason.encode!(LiveData.everything(now))
     # it really has the buses in it
     assert length(LiveData.everything(now).vehicles) > 1000
-    # and it is under 40 KB
-    assert byte_size(message) < 40_000
+    # and it is under 50 KB
+    assert byte_size(message) < 50_000
   end
 
   test "messages from a browser are ignored and do not break its connection" do
@@ -158,6 +158,6 @@ defmodule SlowrontoWeb.LiveChannelTest do
     # new data still gets to the browser, on the same connection
     Store.put_data(:surface_vehicles, [vehicle("510")], now)
     Feeds.announce(:surface_vehicles)
-    assert_push "update", %{vehicles: [["510", _, _]]}
+    assert_push "update", %{vehicles: [["4401", "510", _, _]]}
   end
 end

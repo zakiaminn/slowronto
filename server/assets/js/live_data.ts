@@ -19,8 +19,8 @@ export interface Alert {
   lines: string[]
 }
 
-// one bus or streetcar: its line, how far north and how far east
-export type Vehicle = [line: string, lat: number, lon: number]
+// one bus or streetcar: its id, its line, how far north and how far east
+export type Vehicle = [id: string, line: string, lat: number, lon: number]
 
 // everything the server can send, an update may have only some of it
 export interface Update {

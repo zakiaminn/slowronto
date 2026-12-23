@@ -42,13 +42,14 @@ defmodule SlowrontoWeb.LiveData do
     }
   end
 
-  # where each bus and streetcar is, as short lists like ["501", 43.6512, -79.3923]
+  # where each bus and streetcar is, as short lists like ["4401", "501", 43.6512, -79.3923]
+  # the first one is the vehicle, so the browser can move it from its old place
   defp vehicles do
     %{
       vehicles:
         for %{line: line} = vehicle when line not in [nil, ""] <- latest(:surface_vehicles) do
           # four decimals is about 10 metres, which is plenty for a city map
-          [line, Float.round(vehicle.lat, 4), Float.round(vehicle.lon, 4)]
+          [vehicle.vehicle_id, line, Float.round(vehicle.lat, 4), Float.round(vehicle.lon, 4)]
         end
     }
   end
