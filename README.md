@@ -9,12 +9,13 @@ A live map of Toronto where distance is travel time. When a subway line slows do
 
 <img src="docs/demo.jpg" alt="The map on a phone. The city swells around Line 1 between Eglinton and Union, with a label that says 39 min slower and a note that the delay is made up." width="260">
 
-This picture is the demo at `/?demo=line1`. The site already shows live buses, streetcars, alerts and the next trains at each station. It does not measure real delays yet.
+This picture is the demo at `/?demo=line1`. The real map shows live buses, streetcars, alerts and the next trains at each station. It also measures how much slower than normal each part of the subway is, and swells the city when a trip takes at least 10 minutes longer.
 
 ## How it works
 
 - **Server:** Elixir and Phoenix, in `server/`. One process asks each TTC feed for news every 30 seconds and sends it to every open browser. Browsers never talk to the TTC.
 - **Schedule:** checked once a day and kept in SQLite. A new one is swapped in while the site keeps running.
+- **Delays:** the feed never says that a train is late, so the server follows each train from platform to platform. It compares a short trip, wait included, with the schedule for that hour. The code is in `server/lib/slowronto/subway/`.
 - **Map:** TypeScript and canvas, in `server/assets/`. The math that swells the city is in `js/warp.ts`.
 
 ## Run it with Docker
@@ -61,7 +62,17 @@ This runs every check, and the tests never use the real feeds:
 mix precommit
 ```
 
-`tools/` has the Python scripts that record the feeds, check how good they are, and make the shape of the city.
+`tools/` has the Python scripts that record the feeds, check how good they are, and make the shape of the city. This one plays a recording through the real delay code and lists every slow part it finds next to the alerts from that time. Run it in `server/` after the schedule is imported:
+
+```bash
+mix run --no-start ../tools/replay_subway.exs ../recordings/<folder>
+```
+
+## What it cannot tell yet
+
+- The subway feed has nothing useful for Lines 5 and 6, so the site says it cannot tell how they are doing.
+- It was tested with made-up delays in the real feed format. The morning we recorded had no TTC alert for Lines 1, 2 or 4, so no real delay has been confirmed yet.
+- A delay shows up about 10 minutes after it starts and stays for about 10 minutes after it ends, because a train has to finish a trip before we know how long it took.
 
 ## Credits
 
