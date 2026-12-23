@@ -189,6 +189,11 @@ test("the list says how every line is doing and never mixes up the reasons", () 
       "Line 1 is 11 minutes slower than normal between Finch and Sheppard-Yonge.",
     "Line 2 has no service between Jane and Kipling.",
   ])
+  // no trains both ways is one problem, so it is said once, but slow both ways has different minutes
+  const back = { ...NONE, from: NONE.to, to: NONE.from }
+  assert.equal(states(known({ delays: [NONE, back] }))[1], "Line 2 has no service between Jane and Kipling.")
+  const slowBack = { ...SLOW, from: SLOW.to, to: SLOW.from, minutes: 11 }
+  assert.equal(states(known({ delays: [SLOW, slowBack] }))[0].split(". ").length, 2)
   // when the news gets old we stop saying that a line is slow or fine
   const slow = known({ lines: { "1": "slow", "2": "normal" }, delays: [SLOW] })
   for (const line of [0, 1]) {

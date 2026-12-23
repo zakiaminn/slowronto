@@ -15,9 +15,10 @@ defmodule Slowronto.Subway.Delays do
 
   # finds every slow part and every part with no service
   # directions and trips come from trips.ex, alerts are the ones that are active now
-  def find(directions, trips, alerts) do
+  # names has the station of each platform
+  def find(directions, trips, alerts, names \\ %{}) do
     # the parts with no trains, they go first because nobody can ride there
-    closed = Enum.flat_map(directions, &closed(&1, alerts))
+    closed = Enum.flat_map(directions, &closed(&1, alerts, names))
 
     trips
     # keep the trips that lost enough time
@@ -66,18 +67,11 @@ defmodule Slowronto.Subway.Delays do
   end
 
   # the parts of one direction that an alert says have no trains
-  defp closed(direction, alerts) do
-    # every platform that is named, an alert that names none is about the whole line
-    named =
-      for alert <- alerts,
-          alert.effect == :no_service,
-          direction.line in alert.lines,
-          platform <- if(alert.stops == [], do: Map.keys(direction.places), else: alert.stops),
-          place = direction.places[platform],
-          uniq: true,
-          do: place
-
-    named
+  defp closed(direction, alerts, names) do
+    alerts
+    |> Enum.filter(&(&1.effect == :no_service and direction.line in &1.lines))
+    |> Enum.flat_map(&named(direction, &1.stops, names))
+    |> Enum.uniq()
     |> Enum.sort()
     # cut the list where a station is missing
     |> Enum.chunk_while([], &chunk/2, &{:cont, &1, []})
@@ -97,6 +91,26 @@ defmodule Slowronto.Subway.Delays do
         extra: normal * (@slowest - 1)
       }
     end)
+  end
+
+  # an alert that names no platforms is about the whole line
+  defp named(direction, [], _names), do: Map.values(direction.places)
+
+  # the places in this direction that an alert is about
+  defp named(direction, stops, names) do
+    places = for {platform, place} <- direction.places, platform in stops, do: place
+
+    if length(places) > 1 do
+      # the TTC forgets some platforms, so the other platform of the same station counts too
+      stations = MapSet.new(stops, &Map.get(names, &1, &1))
+
+      for {platform, place} <- direction.places,
+          Map.get(names, platform, platform) in stations,
+          do: place
+    else
+      # none, or only one that both ways can share, so it is not about this way
+      places
+    end
   end
 
   # puts a place with the ones right before it, or starts a new group

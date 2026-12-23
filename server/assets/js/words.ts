@@ -78,6 +78,11 @@ export function sayVehicles(data: LiveData, now: number): string {
   return `${count} buses and streetcars on the road`
 }
 
+// true if both parts have no trains, and one is the way back of the other
+function isWayBack(a: Delay, b: Delay): boolean {
+  return a.kind === "no_service" && b.kind === "no_service" && a.from === b.to && a.to === b.from
+}
+
 // puts names in a sentence, like "Line 2" or "Lines 1, 2 and 4"
 function sayNames(lines: string[]): string {
   if (lines.length === 1) return `Line ${lines[0]}`
@@ -144,7 +149,10 @@ export function sayLines(map: CityMap, data: LiveData, demo: Delay[] | null, now
   return lines.map((line) => {
     const title = `Line ${line}, ${lineEnds(map, line).join(" to ")}`
     // everything that is wrong on this line
-    const wrong = delays.filter((delay) => delay.line === line).map(sayDelay).join(" ")
+    const here = delays.filter((delay) => delay.line === line)
+    // when there are no trains both ways, one sentence is enough
+    const said = here.filter((delay, i) => !here.slice(0, i).some((other) => isWayBack(delay, other)))
+    const wrong = said.map(sayDelay).join(" ")
     // a demo has its own made-up states and no real alerts
     if (demo) return { title, state: wrong || "On schedule.", alerts: [] }
     // the real alerts for this line

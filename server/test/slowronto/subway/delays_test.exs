@@ -167,6 +167,29 @@ defmodule Slowronto.Subway.DelaysTest do
     assert parts |> Enum.map(&{&1.from, &1.to}) |> Enum.sort() == [{1, 2}, {8, 10}]
   end
 
+  test "a platform that the TTC forgot does not cut a part with no service in two" do
+    # the same stations both ways, trains go from P0 to P12 and from Q12 to Q0
+    ride = %{ride_seconds: 120, gap_seconds: 240}
+    back = for n <- 1..12, into: %{}, do: {{"1", "Q#{n}", "Q#{n - 1}"}, ride}
+    directions = MadeUpLine.times() |> Map.merge(back) |> Trips.directions()
+    names = for n <- 0..12, side <- ~w(P Q), into: %{}, do: {"#{side}#{n}", "Station #{n}"}
+
+    find = fn stops ->
+      for part <- Delays.find(directions, [], [no_service(stops)], names) do
+        platform = &elem(part.direction.platforms, &1)
+        {platform.(part.from), platform.(part.to)}
+      end
+    end
+
+    # like the alert for Line 5 on December 23, one is missing in the middle and one at the end
+    stops = ~w(P3 P4 P6 P7 Q7 Q6 Q5 Q4)
+    assert Enum.sort(find.(stops)) == [{"P3", "P7"}, {"Q7", "Q3"}]
+    # an alert about one way does not stop the trains the other way
+    assert find.(~w(P3 P4 P5)) == [{"P3", "P5"}]
+    # also when they share the platform at the end
+    assert find.(~w(P10 P11 P12 Q12)) == [{"P10", "P12"}]
+  end
+
   test "an alert without platforms is about the whole line" do
     assert [%{kind: :no_service, from: 0, to: 12} = part] = delays(60, [], [no_service([])])
     assert Delays.line_slowness(MadeUpLine.directions(), [part]) == %{"1" => 5}

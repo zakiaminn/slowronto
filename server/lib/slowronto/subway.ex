@@ -113,7 +113,7 @@ defmodule Slowronto.Subway do
     # how long every short trip takes
     trips = info |> remember(directions) |> History.trips(directions) |> only_seen(info.trips)
     # the parts that are slow or have no trains
-    delays = Delays.find(directions, trips, info.alerts)
+    delays = Delays.find(directions, trips, info.alerts, info.names)
     %{measured: trips, delays: delays, slowness: Delays.line_slowness(directions, delays)}
   rescue
     # the next trains can still be fine, so go on without the delays

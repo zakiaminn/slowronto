@@ -62,7 +62,8 @@ defmodule ReplaySubway do
           directions = directions(at)
           history = History.add(history, directions, trips, at)
           measured = History.trips(history, directions)
-          delays = Delays.find(directions, measured, alerts_at(alerts, at))
+          names = Process.get({:names, :all})
+          delays = Delays.find(directions, measured, alerts_at(alerts, at), names)
 
           look = %{
             at: at,
