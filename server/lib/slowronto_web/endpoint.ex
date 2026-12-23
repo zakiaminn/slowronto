@@ -48,6 +48,11 @@ defmodule SlowrontoWeb.Endpoint do
   # find the right page
   plug SlowrontoWeb.Router
 
+  # only while developing, the refresh code runs in a frame inside our page and the rules below block that
+  if code_reloading? do
+    defp put_safe_headers(%{path_info: ["phoenix" | _]} = conn, _opts), do: conn
+  end
+
   # tells the browser to only run and load our own files, so nobody can sneak in theirs
   defp put_safe_headers(conn, _opts) do
     # older iPhones need the address of the live connection spelled out
