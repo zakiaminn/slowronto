@@ -64,7 +64,7 @@ defmodule Slowronto.Feeds.PollerTest do
     # the data is there
     assert {:ok, [%{trip_id: "t1", line: "1"}], ^now} = Feeds.latest(:subway_trips)
     # it counts as live, and the feeds we did not start have nothing
-    assert %{state: :live, problem: nil} = Feeds.status(now).subway_trips
+    assert %{state: :live} = Feeds.status(now).subway_trips
     assert %{state: :no_data, age_seconds: nil} = Feeds.status(now).surface_trips
   end
 
@@ -82,8 +82,6 @@ defmodule Slowronto.Feeds.PollerTest do
     # the train is still there and nobody was told about new data
     assert {:ok, [%{trip_id: "t1"}], ^now} = Feeds.latest(:subway_trips)
     refute_received {:feed_updated, :subway_trips}
-    # we can see what happened
-    assert Feeds.status(now).subway_trips.problem == "the feed was empty"
   end
 
   test "an empty alert list is a real answer", %{now: now} do
@@ -126,9 +124,28 @@ defmodule Slowronto.Feeds.PollerTest do
     # the TTC works again
     answer(200, good_feed(now + 1, "t2"))
     assert %{errors: 0} = poll_now(poller)
-    # new data and no problem
+    # the new train is there
     assert {:ok, [%{trip_id: "t2"}], _} = Feeds.latest(:subway_trips)
-    assert Feeds.status(now).subway_trips.problem == nil
+  end
+
+  test "the same download again is not news, and an older one never replaces a newer one", %{
+    now: now
+  } do
+    # one good answer first
+    answer(200, good_feed(now))
+    poller = start_supervised!({Poller, :subway_trips})
+    assert_receive {:feed_updated, :subway_trips}, 1000
+
+    # the same download again, so there is nothing to tell
+    assert %{errors: 0} = poll_now(poller)
+    refute_received {:feed_updated, :subway_trips}
+
+    # the TTC has more than one server, and one of them can be behind
+    answer(200, good_feed(now - 10, "old"))
+    assert %{errors: 0} = poll_now(poller)
+    # the newer train stays
+    assert {:ok, [%{trip_id: "t1"}], ^now} = Feeds.latest(:subway_trips)
+    refute_received {:feed_updated, :subway_trips}
   end
 
   test "waits longer after each error, up to 5 minutes" do

@@ -78,43 +78,35 @@ defmodule Slowronto.Feeds.Poller do
     end
   end
 
-  # the feed worked but had nothing in it
-  defp save({:ok, [], made_at}, %{feed: feed} = state) do
-    # check if that can be true for this feed
-    if Feeds.settings(feed).empty_ok do
-      # no alerts is a real answer
-      save_good([], made_at, state)
-    else
-      # keep the last good data and say what happened
-      Store.put_problem(feed, "the feed was empty")
-      # the TTC did answer, so this does not count as an error
-      0
-    end
-  end
-
   # the feed worked
-  defp save({:ok, data, made_at}, state), do: save_good(data, made_at, state)
+  defp save({:ok, data, made_at}, %{feed: feed, errors: errors}) do
+    # say so if it was broken before
+    if errors > 0, do: Logger.info("feed #{feed} is working again")
+
+    if news?(feed, data, made_at) do
+      # keep the data
+      Store.put_data(feed, data, made_at)
+      # tell everyone who is listening
+      Feeds.announce(feed)
+    end
+
+    # no errors in a row now
+    0
+  end
 
   # something went wrong
   defp save({:error, problem}, %{feed: feed, errors: errors}) do
     # only log the first error in a row so the log stays short
     if errors == 0, do: Logger.warning("feed #{feed} stopped working: #{problem}")
-    # keep the last good data and say what happened
-    Store.put_problem(feed, problem)
-    # one more error in a row
+    # the last good data stays, so this only counts one more error in a row
     errors + 1
   end
 
-  # keeps new data and tells everyone about it
-  defp save_good(data, made_at, %{feed: feed, errors: errors}) do
-    # say so if it was broken before
-    if errors > 0, do: Logger.info("feed #{feed} is working again")
-    # keep the data
-    Store.put_data(feed, data, made_at)
-    # tell everyone who is listening
-    Feeds.announce(feed)
-    # no errors in a row now
-    0
+  # true if a download has something in it that we do not know yet
+  defp news?(feed, data, made_at) do
+    # an empty answer is only true for some feeds
+    # the same download comes twice a lot, and sometimes an older one comes after a newer one
+    (data != [] or Feeds.settings(feed).empty_ok) and made_at > (Store.made_at(feed) || 0)
   end
 
   # sends ourselves a message later

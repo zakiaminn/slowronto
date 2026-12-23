@@ -19,18 +19,14 @@ defmodule Slowronto.Feeds.Store do
     {:ok, nil}
   end
 
-  # saves good data and clears any old problem, all in one step
+  # saves good data and when it was made, both in one step
   def put_data(feed, data, made_at) do
     # the time is also saved alone so checking the age does not copy all the data
     :ets.insert(__MODULE__, [
       {{feed, :data}, data, made_at},
-      {{feed, :made_at}, made_at},
-      {{feed, :problem}, nil}
+      {{feed, :made_at}, made_at}
     ])
   end
-
-  # saves what went wrong and leaves the good data alone
-  def put_problem(feed, problem), do: :ets.insert(__MODULE__, {{feed, :problem}, problem})
 
   # saves when we last asked the TTC for this feed
   def put_asked_at(feed, time), do: :ets.insert(__MODULE__, {{feed, :asked_at}, time})
@@ -48,8 +44,6 @@ defmodule Slowronto.Feeds.Store do
 
   # when the last good data was made, or nil
   def made_at(feed), do: value({feed, :made_at})
-  # what went wrong last time, or nil
-  def problem(feed), do: value({feed, :problem})
   # when we last asked for this feed, or nil
   def asked_at(feed), do: value({feed, :asked_at})
 

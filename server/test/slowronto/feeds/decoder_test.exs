@@ -12,6 +12,7 @@ defmodule Slowronto.Feeds.DecoderTest do
 
   # shorter names for the modules we use
   alias Slowronto.Feeds.Decoder
+  alias Slowronto.Feeds.Messages.{FeedEntity, FeedHeader, FeedMessage, Position, VehiclePosition}
   alias Slowronto.Feeds.Messages.{StopTimeEvent, StopTimeUpdate, TripDescriptor, TripUpdate}
 
   # counts all the stops in a list of trains
@@ -121,5 +122,30 @@ defmodule Slowronto.Feeds.DecoderTest do
       assert {:error, reason} = Decoder.decode(:trips, bytes, 1000)
       assert is_binary(reason)
     end
+  end
+
+  test "a bus with a place that makes no sense is left out" do
+    # the format allows places that are not a number, and some systems send zeros when they are lost
+    places = [{43.65, -79.38}, {:nan, -79.38}, {43.65, :infinity}, {0.0, 0.0}]
+
+    entities =
+      for {{lat, lon}, number} <- Enum.with_index(places) do
+        position = %Position{latitude: lat, longitude: lon}
+        %FeedEntity{id: "#{number}", vehicle: %VehiclePosition{position: position}}
+      end
+
+    header = %FeedHeader{gtfs_realtime_version: "2.0", timestamp: 1000}
+    bytes = FeedMessage.encode(%FeedMessage{header: header, entity: entities})
+    # only the real one is left
+    assert {:ok, [%{lat: lat}], 1000} = Decoder.decode(:vehicles, bytes, 1000)
+    assert_in_delta lat, 43.65, 0.001
+  end
+
+  test "a feed from the future is not a good feed" do
+    # a clock that is a little ahead is fine
+    assert {:ok, [], 1060} = Decoder.decode(:alerts, feed([], 1060), 1000)
+    # an hour ahead would look new for an hour, even if nothing came after it
+    assert {:error, "the feed was made in the future"} =
+             Decoder.decode(:alerts, feed([], 4600), 1000)
   end
 end

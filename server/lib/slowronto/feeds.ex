@@ -65,7 +65,7 @@ defmodule Slowronto.Feeds do
       # how old that is, and never less than zero if the clocks disagree
       age = made_at && max(0, now - made_at)
       # put it together
-      {feed, %{state: state(age), age_seconds: age, problem: Store.problem(feed)}}
+      {feed, %{state: state(age), age_seconds: age}}
     end)
   end
 

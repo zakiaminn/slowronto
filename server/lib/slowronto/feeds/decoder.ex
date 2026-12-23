@@ -9,6 +9,8 @@ defmodule Slowronto.Feeds.Decoder do
 
   # predictions more than this many seconds in the past are thrown out
   @too_old 120
+  # a feed made more than this many seconds in the future is broken, less can be a clock that is a bit off
+  @too_new 120
   # the number for a cancelled trip
   @cancelled 3
   # the number for a skipped stop
@@ -30,6 +32,10 @@ defmodule Slowronto.Feeds.Decoder do
   def decode(kind, bytes, now) do
     # read the bytes
     case FeedMessage.decode(bytes) do
+      # this would look like fresh news for a long time, even after the feed stops
+      %{header: %{timestamp: made_at}} when is_integer(made_at) and made_at > now + @too_new ->
+        {:error, "the feed was made in the future"}
+
       # a real feed always says when it was made
       %{header: %{timestamp: made_at}} = message when is_integer(made_at) and made_at > 0 ->
         # leave out things the feed says to ignore
@@ -66,15 +72,17 @@ defmodule Slowronto.Feeds.Decoder do
   # where vehicles are, one item for each vehicle
   defp read(:vehicles, entities, _now) do
     # skip any that do not say where they are
-    for %{vehicle: %{position: %{} = position} = vehicle} <- entities do
+    for %{vehicle: %{position: %{latitude: lat, longitude: lon} = position} = vehicle} <- entities,
+        # or that are far away from Toronto, this also leaves out places that are not a number
+        lat > 43 and lat < 45 and lon > -81 and lon < -78 do
       # keep who it is, where it is and when it was there
       %{
         vehicle_id: vehicle.vehicle && vehicle.vehicle.id,
         # these two are empty when the vehicle is not on a trip
         trip_id: vehicle.trip && vehicle.trip.trip_id,
         line: vehicle.trip && vehicle.trip.route_id,
-        lat: position.latitude,
-        lon: position.longitude,
+        lat: lat,
+        lon: lon,
         bearing: position.bearing,
         seen_at: vehicle.timestamp
       }

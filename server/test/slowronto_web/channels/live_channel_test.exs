@@ -159,7 +159,7 @@ defmodule SlowrontoWeb.LiveChannelTest do
     Store.put_data(:subway_alerts, alerts, now)
 
     # the next trains, worked out from real predictions, and a gap for each platform
-    {:ok, trips, made_at} = Decoder.decode(:trips, recorded("subway_trips"), 0)
+    {:ok, trips, made_at} = Decoder.decode(:trips, recorded("subway_trips"), 1_798_026_064)
     platforms = for trip <- trips, stop <- trip.stops, uniq: true, do: stop.stop_id
     times = Map.new(platforms, &{{"1", &1, "next"}, %{gap_seconds: 151.0}})
 

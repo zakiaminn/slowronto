@@ -108,7 +108,7 @@ defmodule Slowronto.SubwayTest do
     # then nonsense, which it writes in the log
     log =
       capture_log(fn ->
-        Store.put_data(:subway_trips, [:nonsense], now)
+        Store.put_data(:subway_trips, [%{line: "1", stops: :nonsense}], now)
         send(pid, :look_again)
         # this waits until it is done with the message before
         :sys.get_state(pid)
