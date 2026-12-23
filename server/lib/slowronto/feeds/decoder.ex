@@ -105,8 +105,11 @@ defmodule Slowronto.Feeds.Decoder do
     |> Enum.map(&%{stop_id: &1.stop_id, order: &1.stop_sequence, time: time(&1)})
     # leave out stops with no time, and times too far in the past
     |> Enum.filter(&(&1.time && &1.time >= now - @too_old))
-    # leave out repeats of the same platform
+    # some trains have the same platform twice, and the later time is the one that fits the others
+    |> Enum.sort_by(& &1.time, :desc)
     |> Enum.uniq_by(& &1.stop_id)
+    # that put them backwards
+    |> Enum.reverse()
   end
 
   # use the arrival time if there is one

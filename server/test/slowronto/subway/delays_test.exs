@@ -1,0 +1,159 @@
+# Code Created by: Zaki Amin Ahmad
+# December 23, 2026
+# delays_test.exs
+# Checks what counts as a delay, with a made-up line sent in the real feed format
+
+defmodule Slowronto.Subway.DelaysTest do
+  # these tests touch nothing live so they can run beside others
+  use ExUnit.Case, async: true
+
+  # shorter names for the modules we use
+  alias Slowronto.MadeUpLine
+  alias Slowronto.Subway.{Delays, History, Trips}
+
+  # finds the delays on the made-up line after some minutes, trains are 2 minutes apart
+  # and there is one every 4 minutes, so a normal trip of 4 stations takes 10 minutes
+  defp delays(minutes, changes \\ [], alerts \\ []) do
+    directions = MadeUpLine.directions()
+    trips = minutes |> MadeUpLine.history(changes) |> History.trips(directions)
+    Delays.find(directions, trips, alerts)
+  end
+
+  # an alert that says there are no trains at these platforms
+  defp no_service(stops, line \\ "1"), do: %{effect: :no_service, lines: [line], stops: stops}
+
+  test "normal service has no delays, and every trip we can see is on time" do
+    assert delays(60) == []
+    # the extra time of every trip that was measured
+    trips = 60 |> MadeUpLine.history() |> History.trips(MadeUpLine.directions())
+    extras = for %{extra: extra} when extra != nil <- trips, do: extra
+    # all but the last one, because trains sit at the end of the line
+    assert length(extras) == 11
+    assert Enum.all?(extras, &(abs(&1) < 60))
+  end
+
+  test "a slow ride is found where it is, with the minutes that were lost" do
+    # every ride from P4 to P8 takes 3 minutes longer, so 12 in all
+    assert [%{kind: :slow, from: 4, to: 8} = delay] = delays(60, slow: {4, 8, 180})
+    assert_in_delta delay.extra, 720, 60
+    # 10 normal minutes and 12 extra ones
+    assert_in_delta delay.slowness, 2.2, 0.1
+  end
+
+  test "a small slowdown is not shown" do
+    # 4 minutes in all happens every rush hour
+    assert delays(60, slow: {4, 8, 60}) == []
+  end
+
+  test "trains that are held are found, even though the feed says they are on time" do
+    # everyone waits at P5 from minute 40 to minute 55
+    hold = [hold: {5, 40, 55}]
+    # nothing yet after 5 minutes
+    assert delays(45, hold) == []
+    # after 15 minutes the part after P5 is slow, by about that much
+    assert %{from: 5, extra: extra} = Enum.max_by(delays(55, hold), & &1.extra)
+    assert extra > 840 and extra < 1200
+    # and 20 minutes after it ended all is well
+    assert delays(75, hold) == []
+  end
+
+  test "a long gap between trains is found" do
+    # six trains never came, so there are 28 minutes between two trains and not 4
+    delays = delays(50, missing: 6..11)
+    assert delays != []
+    # you wait half of that, which is 14 minutes and not 2
+    for delay <- delays, do: assert_in_delta(delay.extra, 720, 60)
+    # it is one gap and not two, so the whole line is only 12 minutes slower than its normal 24
+    slowness = Delays.line_slowness(MadeUpLine.directions(), delays)
+    assert_in_delta slowness["1"], 1.5, 0.05
+  end
+
+  test "one odd prediction does not move the map" do
+    # one download says every train is 30 minutes later than it is
+    late = fn
+      trips, 50.0 ->
+        for trip <- trips,
+            do: %{trip | stops: Enum.map(trip.stops, &%{&1 | time: &1.time + 1800})}
+
+      trips, _minute ->
+        trips
+    end
+
+    for minutes <- [50, 50.5, 51, 53, 55], do: assert(delays(minutes, edit: late) == [])
+  end
+
+  test "empty downloads do not matter" do
+    # two of every three are empty, like on a bad morning
+    empty = fn trips, minute -> if rem(round(minute * 2), 3) == 0, do: trips, else: [] end
+    assert delays(60, edit: empty) == []
+    # a slow ride is still found
+    assert [%{from: 4, to: 8} = delay] = delays(60, edit: empty, slow: {4, 8, 180})
+    assert_in_delta delay.extra, 720, 90
+  end
+
+  test "a parked train that others pass is not a delay" do
+    # train 99 sits at P6 all day
+    parked = fn trips, minute ->
+      now = MadeUpLine.at(minute)
+      stops = for place <- 6..10, do: %{stop_id: "P#{place}", time: now + (place - 6) * 120}
+      [%{line: "1", vehicle_id: "99", trip_id: "parked", stops: stops} | trips]
+    end
+
+    assert delays(60, edit: parked) == []
+  end
+
+  test "a part with no service is always the slowest, and the rest is not touched" do
+    assert [part] = delays(60, [], [no_service(["P3", "P4", "P5", "some other line"])])
+    assert %{kind: :no_service, from: 3, to: 5, slowness: 5} = part
+    # two parts with trains between them
+    parts = delays(60, [], [no_service(["P1", "P2"]), no_service(["P8", "P9", "P10"])])
+    assert parts |> Enum.map(&{&1.from, &1.to}) |> Enum.sort() == [{1, 2}, {8, 10}]
+  end
+
+  test "an alert without platforms is about the whole line" do
+    assert [%{kind: :no_service, from: 0, to: 12} = part] = delays(60, [], [no_service([])])
+    assert Delays.line_slowness(MadeUpLine.directions(), [part]) == %{"1" => 5}
+  end
+
+  test "other alerts do not stretch the map" do
+    # a closed station that trains still go past, another line, and another kind of alert
+    assert delays(60, [], [no_service(["P4"])]) == []
+    assert delays(60, [], [no_service(["P4", "P5"], "2")]) == []
+    assert delays(60, [], [%{no_service(["P4", "P5"]) | effect: :significant_delays}]) == []
+  end
+
+  test "a slow part and a part with no service never overlap" do
+    # the same trains are slow and gone
+    parts = delays(60, [slow: {4, 8, 180}], [no_service(["P6", "P7"])])
+    assert [%{kind: :no_service, from: 6, to: 7}] = parts
+  end
+
+  test "no trains and no schedule are fine too" do
+    directions = MadeUpLine.directions()
+    # nothing seen yet, so nothing is known
+    trips = History.trips(History.new(), directions)
+    assert Enum.all?(trips, &(&1.extra == nil))
+    assert Delays.find(directions, trips, []) == []
+    # every line is normal as long as nothing says it is not
+    assert Delays.line_slowness(directions, []) == %{"1" => 1}
+    # at night there are no normal times
+    assert Trips.directions(%{}) == []
+    assert Delays.find([], [], [no_service([])]) == []
+    assert Delays.line_slowness([], []) == %{}
+  end
+
+  test "a line that goes in a circle does not go on forever" do
+    # after C the trains go back to B, which no real schedule should say
+    ride = %{ride_seconds: 60, gap_seconds: 60}
+    times = %{{"1", "A", "B"} => ride, {"1", "B", "C"} => ride, {"1", "C", "B"} => ride}
+    assert [%{line: "1", last: last}] = Trips.directions(times)
+    assert last in 1..3
+  end
+
+  test "the same download never counts twice" do
+    # the timer can go off when there is nothing new
+    history = MadeUpLine.history(20)
+    now = history.tracker.looked_at
+    assert History.add(history, MadeUpLine.directions(), [], now) == history
+  end
+end

@@ -7,6 +7,7 @@ defmodule Slowronto.FeedData do
   # shorter names for the feed format
   alias Slowronto.Feeds.Messages.{FeedEntity, FeedHeader, FeedMessage}
   alias Slowronto.Feeds.Messages.{StopTimeEvent, StopTimeUpdate, TripDescriptor, TripUpdate}
+  alias Slowronto.Feeds.Messages.VehicleDescriptor
 
   # opens a real download saved on December 23, 2026 at about 6:41 a.m.
   def recorded(name) do
@@ -38,9 +39,12 @@ defmodule Slowronto.FeedData do
         %StopTimeUpdate{stop_sequence: order, stop_id: stop, arrival: %StopTimeEvent{time: time}}
       end
 
-    # put it together, extra can change how the trip is marked
+    # put it together, extra can change how the trip is marked and say which vehicle it is
+    {vehicle, extra} = Keyword.pop(extra, :vehicle)
+
     %TripUpdate{
       trip: struct(%TripDescriptor{trip_id: trip_id, route_id: "1"}, extra),
+      vehicle: vehicle && %VehicleDescriptor{id: vehicle},
       stop_time_update: updates
     }
   end

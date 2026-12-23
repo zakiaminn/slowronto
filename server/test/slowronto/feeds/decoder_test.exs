@@ -75,8 +75,16 @@ defmodule Slowronto.Feeds.DecoderTest do
     bytes = feed([train("t1", [{"A", 879}, {"B", 880}, {"C", 1100}, {"C", 1200}])], 1000)
     # read it at second 1000
     {:ok, [%{stops: stops}], 1000} = Decoder.decode(:trips, bytes, 1000)
-    # the first C wins
-    assert Enum.map(stops, &{&1.stop_id, &1.time}) == [{"B", 880}, {"C", 1100}]
+    # the last C wins
+    assert Enum.map(stops, &{&1.stop_id, &1.time}) == [{"B", 880}, {"C", 1200}]
+  end
+
+  test "a platform that is there twice does not make a train jump ahead" do
+    # a real train at 7:13 a.m., with North York Centre before and after Sheppard-Yonge
+    bytes = feed([train("t1", [{"NY", 60}, {"SY", 240}, {"F", 240}, {"NY", 360}, {"F", 480}])], 1)
+    {:ok, [%{stops: stops}], 1} = Decoder.decode(:trips, bytes, 1)
+    # the later times are in the order the stations are in
+    assert Enum.map(stops, & &1.stop_id) == ["SY", "NY", "F"]
   end
 
   test "drops cancelled trips and skipped stops" do

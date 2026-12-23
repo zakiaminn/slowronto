@@ -1,0 +1,288 @@
+# Code Created by: Zaki Amin Ahmad
+# December 23, 2026
+# trips.ex
+# Measures how much longer than normal a short trip takes right now, starting from every platform
+# a trip is the wait for a train and then a ride of about 8 normal minutes, which is 3 to 6 stations
+
+defmodule Slowronto.Subway.Trips do
+  # finds the middle value of a list
+  import Slowronto.Schedule.Normals, only: [median: 1]
+
+  # how many normal seconds a ride has to be, one pair of stations is too jumpy to trust
+  @ride 480
+  # the median is over this many seconds
+  @memory 300
+  # two trains closer than this many seconds are the same one, the feed only counts whole minutes
+  @same_train 45
+
+  # turns the normal times of this hour into directions, one for each line and way to go
+  def directions(times) do
+    # where trains go from each platform, sorted so the answer is always the same
+    next =
+      times |> Enum.sort() |> Map.new(fn {{line, a, b}, normal} -> {{line, a}, {b, normal}} end)
+
+    # the platforms trains come to from another one
+    reached = MapSet.new(times, fn {{line, _from, to}, _normal} -> {line, to} end)
+
+    # a direction starts at a platform nobody comes to
+    for {line, first} = start <- Enum.sort(Map.keys(next)), start not in reached do
+      # every platform, the normal seconds from the first one, and the normal gap there
+      stops = walk(next, line, first, 0)
+      platforms = Enum.map(stops, &elem(&1, 0))
+
+      %{
+        line: line,
+        platforms: List.to_tuple(platforms),
+        # the place of each platform, the first one is 0
+        places: platforms |> Enum.with_index() |> Map.new(),
+        clock: stops |> Enum.map(&elem(&1, 1)) |> List.to_tuple(),
+        gaps: stops |> Enum.map(&elem(&1, 2)) |> List.to_tuple(),
+        last: length(platforms) - 1
+      }
+    end
+  end
+
+  # follows the trains to the end of the line
+  defp walk(next, line, here, clock) do
+    # take each platform out when we use it, so we can never go in a circle
+    case Map.pop(next, {line, here}) do
+      # nothing after this one
+      {nil, _next} ->
+        [{here, clock, nil}]
+
+      # one step further
+      {{there, normal}, next} ->
+        [{here, clock, normal.gap_seconds} | walk(next, line, there, clock + normal.ride_seconds)]
+    end
+  end
+
+  # measures every trip once, trains come from the tracker
+  # gives back a map from {line, platform} to the extra seconds for the ride and for the wait
+  def look(directions, trains, now) do
+    for direction <- directions,
+        # the trains on this side of this line
+        runs = runs(direction, trains),
+        # a train that others passed is parked, it must not count
+        parked = parked(runs),
+        moving = Enum.reject(runs, &(&1.train in parked)),
+        from <- 0..(direction.last - 1),
+        into: %{} do
+      # the extra seconds, each one is nil when we cannot tell
+      extra = %{
+        ride: ride(direction, runs, moving, from, trip_end(direction, from), now),
+        wait: wait(direction, trains, parked, from)
+      }
+
+      {{direction.line, elem(direction.platforms, from)}, extra}
+    end
+  end
+
+  # keeps the looks from the last few minutes
+  def recent(looks, now),
+    do: Enum.filter(looks, fn {at, _look} -> (now - at) in 0..(@memory - 1) end)
+
+  # puts the last few looks together into one answer for every trip
+  def settle(directions, looks) do
+    for direction <- directions, from <- 0..(direction.last - 1) do
+      # where it goes
+      to = trip_end(direction, from)
+      # what we saw for it each time
+      seen = for {_at, look} <- looks, do: look[{direction.line, elem(direction.platforms, from)}]
+      # the normal ride, and half a gap is the normal wait
+      ride = elem(direction.clock, to) - elem(direction.clock, from)
+      normal = ride + elem(direction.gaps, from) / 2
+
+      %{
+        direction: direction,
+        from: from,
+        to: to,
+        normal: normal,
+        extra: extra(seen),
+        # trips near the end of a line are too short to call a line slow, but fine to show
+        long?: ride >= @ride or {from, to} == {0, direction.last}
+      }
+    end
+  end
+
+  # the middle ride and the middle wait, or nil when we did not see enough rides
+  defp extra(seen) do
+    case middle(seen, :ride) do
+      nil -> nil
+      # a wait we cannot see is called normal
+      ride -> ride + (middle(seen, :wait) || 0)
+    end
+  end
+
+  # the middle value, if at least half of the looks have one
+  defp middle(seen, part) do
+    values = for %{^part => value} when value != nil <- seen, do: value
+    if values != [] and length(values) * 2 >= length(seen), do: median(values)
+  end
+
+  # the first place that is a long enough ride away, or the end of the line
+  defp trip_end(%{clock: clock, last: last}, from) do
+    Enum.find((from + 1)..last, last, &(elem(clock, &1) - elem(clock, from) >= @ride))
+  end
+
+  # what each train did on its newest run in this direction
+  defp runs(direction, trains) do
+    for {{line, _vehicle} = train, places} <- trains, line == direction.line do
+      # everywhere it has been, newest first, with nil for platforms of the other direction
+      been =
+        for({id, {state, time}} <- places, state != :coming, do: {time, direction.places[id]})
+        |> Enum.sort(:desc)
+
+      %{
+        train: train,
+        stops: newest_run(been, direction.last),
+        # false when it turned around or went to bed
+        here?:
+          Enum.any?(places, fn {id, {state, _}} -> state != :gone and direction.places[id] end)
+      }
+    end
+    # some trains have not been anywhere here yet
+    |> Enum.reject(&(&1.stops == []))
+  end
+
+  # walks back in time from the newest stop, and gives back the run from its start
+  defp newest_run(been, last) do
+    been
+    # skip what it did after this run
+    |> Enum.drop_while(fn {_time, place} -> place == nil end)
+    # stop at the other direction, or when the place goes up because that was the round before
+    |> Enum.reduce_while([], fn
+      {_time, nil}, run -> {:halt, run}
+      {time, place}, [{next, _} | _] = run when place < next -> {:cont, [{place, time} | run]}
+      {time, place}, [] -> {:cont, [{place, time}]}
+      # two platforms in the same minute can be in the wrong order
+      {time, _place}, [{_, after_it} | _] = run when after_it - time < 60 -> {:cont, run}
+      _older_round, run -> {:halt, run}
+    end)
+    # trains sit at both ends of a line for a while, so those times mean nothing
+    |> Enum.reject(fn {place, _time} -> place in [0, last] end)
+  end
+
+  # trains stay in order on a track, so one that others passed is not in service
+  defp parked(runs) do
+    # everyone who was at each place, and how far they got
+    visits =
+      for(
+        %{train: train, stops: stops} <- runs,
+        {place, time} <- stops,
+        do: {place, time, train, stops}
+      )
+      |> Enum.group_by(&elem(&1, 0))
+
+    for %{train: train, stops: stops} <- runs,
+        {place, time} = List.last(stops),
+        # someone came after it and is further now
+        Enum.any?(visits[place], fn {_place, later, other, theirs} ->
+          other != train and later > time and elem(List.last(theirs), 0) > place
+        end),
+        into: MapSet.new(),
+        do: train
+  end
+
+  # the extra seconds for the ride, or nil when no train can tell us
+  defp ride(direction, runs, moving, from, to, now) do
+    # the last train that made the whole trip
+    done =
+      runs
+      |> Enum.map(&finished(direction, &1, from, to))
+      |> Enum.reject(&is_nil/1)
+      |> Enum.max_by(& &1.got_there, fn -> nil end)
+
+    # the trains behind it that are still on the way, and how late they are already
+    late =
+      for run <- moving,
+          run.here?,
+          %{started: started, extra: extra} <- [on_the_way(direction, run, from, to, now)],
+          done == nil or started > done.started,
+          do: extra
+
+    case {done, Enum.max(late, fn -> nil end)} do
+      # a train that is not late yet can still get late, so it does not count
+      {nil, extra} when extra == nil or extra <= 0 -> nil
+      {nil, extra} -> extra
+      {done, nil} -> done.extra
+      # a train that already lost more time than the last one lost knows better
+      {done, extra} -> max(done.extra, extra)
+    end
+  end
+
+  # how a train did if it got to the end of the trip, or nil
+  defp finished(direction, %{stops: stops}, from, to) do
+    # the end of the line is not measured, so the place before it is good enough
+    goal = min(to, direction.last - 1)
+
+    with [{first, started} | _] = part <- part(stops, from, to),
+         {place, got_there} = List.last(part),
+         # it got to the goal, or went past it
+         true <- place >= goal or elem(List.last(stops), 0) > place,
+         # we saw at least half of the ride
+         ridden = normal(direction, first, place),
+         true <- ridden * 2 >= normal(direction, from, to) do
+      %{started: started, got_there: got_there, extra: got_there - started - ridden}
+    else
+      _ -> nil
+    end
+  end
+
+  # how late a train is that is still on this trip, or nil if it is not on it
+  defp on_the_way(direction, %{stops: stops}, from, to, now) do
+    with [{first, started} | _] = part <- part(stops, from, to),
+         {place, time} = List.last(part),
+         # it did not get further than this
+         true <- place < min(to, direction.last - 1) and List.last(stops) == {place, time} do
+      # the time since the last platform only counts when it is longer than normal
+      stuck = max(0, now - time - normal(direction, place, place + 1))
+      %{started: started, extra: time - started - normal(direction, first, place) + stuck}
+    else
+      _ -> nil
+    end
+  end
+
+  # the stops of a run that are on this trip
+  defp part(stops, from, to), do: Enum.filter(stops, fn {place, _time} -> place in from..to end)
+
+  # the normal seconds between two places
+  defp normal(%{clock: clock}, from, to), do: elem(clock, to) - elem(clock, from)
+
+  # nobody knows how long people wait at the first platform, trains sit there
+  defp wait(_direction, _trains, _parked, 0), do: nil
+
+  # the extra seconds for the wait, which is half of the gap between trains
+  defp wait(direction, trains, parked, from) do
+    platform = elem(direction.platforms, from)
+
+    # when each train gets or got to this platform
+    visits =
+      for {{line, _} = train, %{^platform => {state, time}}} <- trains,
+          line == direction.line,
+          state != :coming or train not in parked,
+          do: {state, time}
+
+    # the last train that was here, and the next two
+    last = for({state, time} <- visits, state != :coming, do: time) |> Enum.max(fn -> nil end)
+    next = for({:coming, time} <- visits, do: time) |> Enum.sort() |> next_two()
+
+    # the gap we are in, and the one after it
+    times = if last, do: [last | next], else: next
+    gaps = times |> Enum.zip_with(Enum.drop(times, 1), &(&2 - &1)) |> Enum.filter(&(&1 > 0))
+
+    # without a next train we cannot tell
+    if next != [] and gaps != [] do
+      # more people end up waiting in a long gap than in a short one, so long gaps count for more
+      gap = Enum.sum(Enum.map(gaps, &(&1 * &1))) / Enum.sum(gaps)
+      (gap - elem(direction.gaps, from)) / 2
+    end
+  end
+
+  # the first two different trains
+  defp next_two([first | rest]) do
+    [first | rest |> Enum.drop_while(&(&1 - first < @same_train)) |> Enum.take(1)]
+  end
+
+  # nothing is coming
+  defp next_two([]), do: []
+end
