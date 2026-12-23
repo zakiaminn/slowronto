@@ -47,6 +47,8 @@ let asked: number | null = null
 
 // changes the sentence under the name, and what screen readers hear for the map
 function setHeadline(text: string): void {
+  // this runs every second, and most of the time nothing is new
+  if (text === sentence) return
   sentence = text
   setText("headline", text)
   part("map").setAttribute("aria-label", `Map of Toronto. ${text}`)

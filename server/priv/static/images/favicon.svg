@@ -1,0 +1,10 @@
+<!-- Code Created by: Zaki Amin Ahmad
+December 23, 2026
+favicon.svg
+The icon on the browser tab: the o from the name, stretched like the map -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- the lake at night -->
+  <rect width="32" height="32" rx="7" fill="#0a1f29" />
+  <!-- the wide o -->
+  <rect x="5" y="9" width="22" height="14" rx="7" fill="none" stroke="#f3f6f0" stroke-width="4" />
+</svg>

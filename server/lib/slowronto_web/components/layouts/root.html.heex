@@ -10,9 +10,33 @@ The outside of every page: the title, the styles and the browser code --%>
     <%!-- makes the page fit phone screens --%>
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <%!-- the name on the browser tab --%>
-    <title>Slowronto</title>
-    <%!-- an empty icon so the browser does not look for one --%>
-    <link rel="icon" href="data:," />
+    <title>Slowronto: a live map of Toronto in travel time</title>
+    <%!-- what search engines show under the name --%>
+    <meta
+      name="description"
+      content="A live map of Toronto where distance is travel time. The city swells around subway delays."
+    />
+    <%!-- what chat apps show when someone sends a link, they need full addresses --%>
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Slowronto" />
+    <meta
+      property="og:description"
+      content="A live map of Toronto where distance is travel time. The city swells around subway delays."
+    />
+    <meta property="og:url" content={url(~p"/")} />
+    <%!-- the picture is the demo, so it says that the delay is made up --%>
+    <meta property="og:image" content={url(~p"/images/preview.jpg")} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="The map of Toronto swells around Line 1 between Eglinton and Union. A note says the delay is made up."
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <%!-- the icon for old browsers, new browsers and iPhones --%>
+    <link rel="icon" sizes="32x32" href="/favicon.ico" />
+    <link rel="icon" type="image/svg+xml" href={~p"/images/favicon.svg"} />
+    <link rel="apple-touch-icon" href={~p"/images/apple-touch-icon.png"} />
     <%!-- our styles --%>
     <link rel="stylesheet" href={~p"/assets/css/app.css"} />
     <%!-- our browser code, it runs after the page loads --%>

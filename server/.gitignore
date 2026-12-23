@@ -21,8 +21,10 @@ erl_crash.dump
 /tmp/
 # built browser files
 /priv/static/assets/
-# list of built browser files
+# list of built browser files, and the copies that mix assets.deploy makes
 /priv/static/cache_manifest.json
+/priv/static/**/*.gz
+/priv/static/**/*-????????????????????????????????.*
 # javascript packages
 /assets/node_modules/
 # database files

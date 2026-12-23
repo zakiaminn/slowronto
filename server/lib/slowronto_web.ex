@@ -8,7 +8,7 @@ defmodule SlowrontoWeb do
   @moduledoc false
 
   # files and folders the browser may download directly
-  def static_paths, do: ~w(assets robots.txt)
+  def static_paths, do: ~w(assets images favicon.ico robots.txt)
 
   # setup for the router
   def router do
