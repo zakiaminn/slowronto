@@ -40,6 +40,22 @@ defmodule Slowronto.Subway.DelaysTest do
     assert_in_delta delay.slowness, 2.2, 0.1
   end
 
+  test "a line as short as Line 4 can be measured too" do
+    # only the first five platforms, so the whole ride is 8 minutes and trains sit at both ends
+    times = Map.filter(MadeUpLine.times(), fn {{_, _, to}, _} -> to in ~w(P1 P2 P3 P4) end)
+    directions = Trips.directions(times)
+    find = fn history -> Delays.find(directions, History.trips(history, directions), []) end
+
+    # the same trains on the short line
+    short = fn changes -> MadeUpLine.history(60, [directions: directions] ++ changes) end
+    assert find.(short.([])) == []
+    assert %{extra: extra} = hd(History.trips(short.([]), directions))
+    assert abs(extra) < 60
+    # 6 more minutes on each of the two rides in the middle
+    assert [%{from: 0, to: 4} = delay] = find.(short.(slow: {1, 3, 360}))
+    assert_in_delta delay.extra, 720, 60
+  end
+
   test "a small slowdown is not shown" do
     # 4 minutes in all happens every rush hour
     assert delays(60, slow: {4, 8, 60}) == []

@@ -225,16 +225,17 @@ defmodule Slowronto.Subway.Trips do
 
   # how a train did if it got to the end of the trip, or nil
   defp finished(direction, %{stops: stops}, from, to) do
-    # the end of the line is not measured, so the place before it is good enough
+    # the ends of the line are not measured, so the places next to them are good enough
     goal = min(to, direction.last - 1)
+    # the part that can be measured, on a short line this is a lot less than the whole ride
+    possible = normal(direction, max(from, 1), goal)
 
     with [{first, started} | _] = part <- part(stops, from, to),
          {place, got_there} = List.last(part),
          # it got to the goal, or went past it
          true <- place >= goal or elem(List.last(stops), 0) > place,
-         # we saw at least half of the ride
-         ridden = normal(direction, first, place),
-         true <- ridden * 2 >= normal(direction, from, to) do
+         # we saw at least half of that part, and more than one platform
+         ridden when ridden > 0 and ridden * 2 >= possible <- normal(direction, first, place) do
       %{started: started, got_there: got_there, extra: got_there - started - ridden}
     else
       _ -> nil

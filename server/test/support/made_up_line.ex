@@ -73,12 +73,14 @@ defmodule Slowronto.MadeUpLine do
   def at(minutes, start \\ @start), do: start + round(minutes * 60)
 
   # runs the line and adds a download every 30 seconds, and gives back the history at the end
-  # changes can have :start, :hold, :slow and :missing, see run/1, and :edit to change the trips of a download
+  # changes can have :start, :hold, :slow and :missing, see run/1
+  # :edit changes the trips of a download, and :directions measures only a part of the line
   def history(minutes, changes \\ []) do
     # what every train does all day
     trains = run(changes)
     edit = Keyword.get(changes, :edit, fn trips, _minute -> trips end)
     start = Keyword.get(changes, :start, @start)
+    directions = Keyword.get(changes, :directions, directions())
 
     for minute <- halves(minutes), reduce: History.new() do
       history ->
@@ -88,7 +90,7 @@ defmodule Slowronto.MadeUpLine do
         # the feeds process never passes on an empty list
         case edit.(trips, minute) do
           [] -> history
-          trips -> History.add(history, directions(), trips, made_at)
+          trips -> History.add(history, directions, trips, made_at)
         end
     end
   end
