@@ -57,7 +57,7 @@ test("finds the way between two stations on a line", () => {
 })
 
 test("a track with a missing station is a clear error", () => {
-  assert.throws(() => toTracks({ stations: [], tracks: [["1", "King", "Union"]] }), /no station called King/)
+  assert.throws(() => toTracks({ stations: [], tracks: [["1", "King", "Union"]], platforms: [] }), /no station called King/)
 })
 
 test("the demo uses real stations and a plain sentence", () => {

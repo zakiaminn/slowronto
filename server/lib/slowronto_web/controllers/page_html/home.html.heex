@@ -1,7 +1,7 @@
 <%!-- Code Created by: Zaki Amin Ahmad
 December 23, 2026
 home.html.heex
-The home page: the map fills the screen and the details are under it --%>
+The home page: the map fills the screen and the same news in words is under it --%>
 
 <%!-- the main part of the page --%>
 <main>
@@ -20,17 +20,45 @@ The home page: the map fills the screen and the details are under it --%>
       <%!-- one plain sentence about right now --%>
       <p id="headline" role="status">Loading the map</p>
     </div>
-    <%!-- a way down for people who want the words --%>
-    <a id="more" href="#details">Alerts and live data</a>
+
+    <%!-- the buttons at the bottom, close to the thumb, they start working when the map is ready --%>
+    <div id="controls">
+      <%!-- says that the picture is being saved --%>
+      <p id="share-result" role="status"></p>
+      <label for="station" class="only-heard">Station</label>
+      <%!-- station_panel.ts adds the stations --%>
+      <select id="station" disabled>
+        <option value="">Stations</option>
+      </select>
+      <button id="share" type="button" disabled>Share</button>
+      <a href="#details">All lines</a>
+    </div>
+
+    <%!-- the next trains at one station --%>
+    <section id="panel" aria-labelledby="panel-name" hidden>
+      <h2 id="panel-name"></h2>
+      <button id="panel-close" type="button">Close</button>
+      <p id="panel-made-up" hidden>
+        These trains are real. Only the delay on the map is made up.
+      </p>
+      <ul id="panel-trains"></ul>
+    </section>
   </section>
 
   <%!-- the same news in words --%>
   <section id="details">
-    <%!-- what the TTC says is wrong --%>
-    <h2>Subway alerts</h2>
-    <ul id="alerts">
-      <li>Waiting for alerts</li>
+    <%!-- every line and how it is doing, app.ts fills this in --%>
+    <h2>All lines</h2>
+    <p id="lines-made-up" hidden>This list is made up too. <a href="/">See the real one</a></p>
+    <ul id="lines">
+      <li>Loading the lines</li>
     </ul>
+
+    <%!-- alerts that are not about one of the lines --%>
+    <section id="other-alerts" hidden>
+      <h2>Other alerts</h2>
+      <ul id="alerts"></ul>
+    </section>
 
     <%!-- how old the data is, app.ts fills this in --%>
     <h2>Live data</h2>

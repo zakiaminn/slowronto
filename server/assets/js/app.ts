@@ -7,10 +7,15 @@
 import type { CityMap } from "./city_map.ts"
 import { connect } from "./connection.ts"
 import { demoFrom, sayDelay } from "./demo.ts"
+import type { SlowStretch } from "./demo.ts"
 import { nothingYet, sayFeed } from "./live_data.ts"
 import type { FeedName } from "./live_data.ts"
 import { MapView } from "./map_view.ts"
+import { make, part, refill, setText } from "./page.ts"
+import { sharePicture } from "./share.ts"
+import { StationPanel } from "./station_panel.ts"
 import { wordmark } from "./wordmark.ts"
+import { otherAlerts, sayLines } from "./words.ts"
 
 // what people see for each feed
 const FEED_LABELS: Record<FeedName, string> = {
@@ -30,77 +35,58 @@ const demo = demoFrom(window.location.search)
 let data = nothingYet()
 // true while the connection is open
 let connected = false
-// the map, once it is loaded
-let view: MapView | null = null
-
-// changes the words of one part of the page, only when they are different
-function setText(id: string, text: string): void {
-  // find the part
-  const element = document.getElementById(id)
-  // leave it alone if it already says this, so screen readers stay quiet
-  if (element && element.textContent !== text) element.textContent = text
-}
-
-// fills a list on the page with one item for each text
-function setList(id: string, texts: string[]): void {
-  // find the list
-  const list = document.getElementById(id)
-  // this page does not have it
-  if (!list) return
-  // make the items, textContent keeps any code in the text from running
-  const items = texts.map((text) => {
-    // one list item
-    const item = document.createElement("li")
-    // with these words
-    item.textContent = text
-    return item
-  })
-  // swap the old items for the new ones
-  list.replaceChildren(...items)
-}
+// the stations and tracks, the drawing and the station box, once they are loaded
+let loaded: { map: CityMap; view: MapView; panel: StationPanel } | null = null
+// the name and the sentence on the screen, the share picture uses them too
+let name = wordmark(1)
+let sentence = ""
 
 // changes the sentence under the name, and what screen readers hear for the map
 function setHeadline(text: string): void {
+  sentence = text
   setText("headline", text)
-  document.getElementById("map")?.setAttribute("aria-label", `Map of Toronto. ${text}`)
+  part("map").setAttribute("aria-label", `Map of Toronto. ${text}`)
 }
 
-// shows how the connection and each feed are doing
+// makes one item for a list
+const item = (text: string) => make("li", text)
+
+// shows how the connection, each feed and each line are doing
 function showStatus(): void {
   // the time on this phone
   const now = Date.now()
   // say if we are connected
   setText("connection", connected ? "Connected" : "Not connected, trying again")
-  // go through the feeds
+  // say how old each feed is
   for (const feed of Object.keys(FEED_LABELS) as FeedName[]) {
-    // say how old each one is
     setText(feed, `${FEED_LABELS[feed]}: ${sayFeed(data, feed, now)}`)
   }
-}
-
-// shows the alerts and how many vehicles there are
-function showData(): void {
-  // one item for each alert, or say there are none if we really know that
-  const alerts = data.alerts.map((alert) => alert.text)
-  // no alerts and no data are different things
-  const none = data.ages.subway_alerts === null ? "Waiting for alerts" : "No subway alerts right now"
-  // put them on the page
-  setList("alerts", alerts.length > 0 ? alerts : [none])
-  // count the vehicles
-  setText("vehicles", `${data.vehicles.length} buses and streetcars on the road`)
+  // the rest needs the map
+  if (!loaded) return
+  loaded.panel.tick()
+  refill("lines", sayLines(loaded.map, data, demo, now), (line) => {
+    // the name, how it is doing, and its alerts
+    const row = document.createElement("li")
+    row.append(make("h3", line.title), make("p", line.state), ...line.alerts.map((alert) => make("p", alert, "alert")))
+    return row
+  })
+  // alerts about anything else, a demo has none
+  const others = demo ? [] : otherAlerts(loaded.map, data)
+  part("other-alerts").hidden = others.length === 0
+  refill("alerts", others, item)
 }
 
 // gets the stations and tracks and starts the map
 async function loadMap(): Promise<void> {
-  // the drawing surface
-  const canvas = document.getElementById("map") as HTMLCanvasElement
   try {
     // ask our server
     const answer = await fetch("/map.json")
     // the server may still be getting its first schedule
     if (!answer.ok) throw new Error(`the map answered with code ${answer.status}`)
     // draw it
-    view = new MapView(canvas, (await answer.json()) as CityMap)
+    const map = (await answer.json()) as CityMap
+    const view = new MapView(part<HTMLCanvasElement>("map"), map)
+    loaded = { map, view, panel: new StationPanel(map, view) }
   } catch (error) {
     // write down why, tell the person and try again soon
     console.warn("could not load the map", error)
@@ -108,8 +94,12 @@ async function loadMap(): Promise<void> {
     setTimeout(loadMap, TRY_AGAIN)
     return
   }
-  // put the vehicles we already know on it
-  view.setVehicles(data.vehicles)
+  // use what we already know
+  loaded.view.setVehicles(data.vehicles)
+  loaded.panel.update(data)
+  showStatus()
+  // the share button works now
+  part<HTMLButtonElement>("share").disabled = false
   if (demo) {
     // show the normal city first, then the delay
     setHeadline("Everything is on schedule.")
@@ -121,31 +111,42 @@ async function loadMap(): Promise<void> {
 }
 
 // plays the made-up delay
-function startDemo(stretches: NonNullable<typeof demo>): void {
+function startDemo(stretches: SlowStretch[]): void {
   // swell the city
-  view?.setDelays(stretches)
+  loaded?.view.setDelays(stretches)
   // say it in words
   setHeadline(stretches.map(sayDelay).join(" "))
   // stretch the name for the worst one
-  setText("wordmark", wordmark(Math.max(...stretches.map((stretch) => stretch.ratio))))
+  name = wordmark(Math.max(...stretches.map((stretch) => stretch.ratio)))
+  setText("wordmark", name)
 }
 
-// say that a demo is made up before anything else shows
-if (demo) document.getElementById("made-up")?.removeAttribute("hidden")
+// say what is made up in a demo before anything else shows
+if (demo) for (const id of ["made-up", "lines-made-up", "panel-made-up"]) part(id).hidden = false
 // start the map
 loadMap()
+
+// share or save a picture of what is on the screen
+part("share").addEventListener("click", async () => {
+  if (!loaded) return
+  const result = await sharePicture(loaded.view, { name, sentence, madeUp: demo !== null, time: new Date() })
+  // say how it went, and take the words away after a while
+  setText("share-result", result)
+  if (result) setTimeout(() => setText("share-result", ""), 5000)
+})
 
 // connect, and update the page each time something changes
 connect((newData, isConnected) => {
   // only move the vehicles when there are new ones
-  if (newData.vehicles !== data.vehicles) view?.setVehicles(newData.vehicles)
+  if (newData.vehicles !== data.vehicles) loaded?.view.setVehicles(newData.vehicles)
   // keep the newest
   data = newData
   connected = isConnected
   // show it
+  loaded?.panel.update(data)
+  setText("vehicles", `${data.vehicles.length} buses and streetcars on the road`)
   showStatus()
-  showData()
 })
 
-// the ages grow every second, even when nothing comes in
+// the ages and arrivals change every second, even when nothing comes in
 setInterval(showStatus, 1000)

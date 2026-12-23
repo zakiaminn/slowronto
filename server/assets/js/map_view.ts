@@ -59,9 +59,9 @@ function toRing(numbers: number[]): Point[] {
 }
 
 export class MapView {
-  // the drawing surface
+  // the drawing surface, and the pen for it or for a picture
   private readonly canvas: HTMLCanvasElement
-  private readonly pen: CanvasRenderingContext2D
+  private pen: CanvasRenderingContext2D
   // the stations and tracks
   private readonly map: CityMap
   private readonly tracks: Track[]
@@ -86,6 +86,11 @@ export class MapView {
   // where each bus is and where it was, by its id
   private vehicles = new Map<string, { from: Point; to: Point }>()
   private vehiclesAt = -Infinity
+  // the station that is open, or null
+  private selected: string | null = null
+  // how much of the bottom is covered by the station box, right now and soon, in pixels
+  private covered = 0
+  private coveredGoal = 0
   // true while a frame is planned
   private planned = false
   // true when the person asked for less motion
@@ -146,7 +151,7 @@ export class MapView {
   setVehicles(vehicles: Vehicle[]): void {
     const time = performance.now()
     const next = new Map<string, { from: Point; to: Point }>()
-    for (const [id, , lat, lon] of vehicles) {
+    for (const [id, lat, lon] of vehicles) {
       const to = toGrid(lat, lon)
       // start from where it is drawn now, new ones just appear
       const old = this.vehicles.get(id)
@@ -155,6 +160,51 @@ export class MapView {
     this.vehicles = next
     this.vehiclesAt = time
     this.plan()
+  }
+
+  // marks a station on the map, or none with null
+  select(station: string | null): void {
+    this.selected = station
+    this.plan()
+  }
+
+  // says how much of the bottom is covered, so the tracks can move out of the way
+  setCovered(pixels: number): void {
+    this.coveredGoal = pixels
+    this.plan()
+  }
+
+  // finds the station closest to a place on the screen, or null if none is near
+  stationAt(x: number, y: number): string | null {
+    // a finger is about this many pixels off
+    let closest = 26
+    let found: string | null = null
+    for (const [name, station] of this.stations) {
+      const place = this.place(station)
+      const distance = Math.hypot(place.x - x, place.y - y)
+      // keep the best one so far
+      if (distance < closest) [closest, found] = [distance, name]
+    }
+    return found
+  }
+
+  // draws the map as it is now on a new canvas, with room for words above and below the tracks
+  picture(width: number, height: number, above: number, below: number): HTMLCanvasElement {
+    const canvas = document.createElement("canvas")
+    // twice as many pixels so it is sharp
+    canvas.width = width * 2
+    canvas.height = height * 2
+    // remember how the screen looks
+    const { pen, scale, left, top, selected } = this
+    // draw on the picture instead, without the mark for the open station
+    this.pen = canvas.getContext("2d") as CanvasRenderingContext2D
+    this.pen.scale(2, 2)
+    this.selected = null
+    this.fit(width, height, above, below)
+    this.draw(performance.now(), width, height)
+    // go back to the screen
+    Object.assign(this, { pen, scale, left, top, selected })
+    return canvas
   }
 
   // where a bus is on its way to its new place
@@ -183,16 +233,22 @@ export class MapView {
       // work out the new grid, starting from the last one
       this.grid = this.warp.swell(this.now, this.grid)
     }
-    this.fit()
-    this.draw(time)
+    // move the tracks a bit closer to where they should be, or all the way when it is almost there
+    const missing = this.coveredGoal - this.covered
+    this.covered = this.still.matches || Math.abs(missing) < 1 ? this.coveredGoal : this.covered + missing * 0.18
+    // draw it, the title covers the top and the buttons the bottom
+    const { clientWidth: width, clientHeight: height } = this.canvas
+    this.resize(width, height)
+    this.fit(width, height, Math.min(190, height * 0.28), 70 + this.covered)
+    this.draw(time, width, height)
     // keep going until everything has arrived
-    if (t < 1 || (!this.still.matches && time - this.vehiclesAt < GLIDE_TIME)) this.plan()
+    const gliding = !this.still.matches && time - this.vehiclesAt < GLIDE_TIME
+    if (t < 1 || gliding || this.covered !== this.coveredGoal) this.plan()
   }
 
-  // sets the canvas size and makes sure all the tracks fit on the screen
-  private fit(): void {
-    const { clientWidth: width, clientHeight: height } = this.canvas
-    // screens with small pixels need more of them, more than 2 is not worth the work
+  // gives the canvas as many pixels as the screen has
+  private resize(width: number, height: number): void {
+    // more than 2 for each point is not worth the work
     const pixels = Math.min(2, window.devicePixelRatio || 1)
     // changing the size also clears the canvas, so only do it when needed
     if (this.canvas.width !== Math.round(width * pixels) || this.canvas.height !== Math.round(height * pixels)) {
@@ -200,7 +256,10 @@ export class MapView {
       this.canvas.height = Math.round(height * pixels)
     }
     this.pen.setTransform(pixels, 0, 0, pixels, 0, 0)
+  }
 
+  // makes all the tracks fit between the words above and below them
+  private fit(width: number, height: number, above: number, below: number): void {
     // the box around all stations, on the normal map and on the swollen one
     const box = (points: Point[]) => {
       const xs = points.map((point) => point.x)
@@ -210,9 +269,8 @@ export class MapView {
     const places = [...this.stations.values()]
     const normal = box(places)
     const swollen = box(places.map((place) => moved(this.grid, place.x, place.y)))
-    // the title covers the top, so the tracks get the space under it
-    const title = Math.min(190, height * 0.28)
-    const space = height - title - 70
+    // the height that is left for the tracks
+    const space = Math.max(120, height - above - below)
     // the normal map leaves room at the sides, so a swollen city really looks bigger
     const calm = Math.min((width * 0.82) / (normal.right - normal.left), (space * 0.82) / (normal.bottom - normal.top))
     // only shrink when the swollen city would not fit any more
@@ -221,10 +279,10 @@ export class MapView {
       (width * 0.94) / (swollen.right - swollen.left),
       (space * 0.98) / (swollen.bottom - swollen.top),
     )
-    // keep the tracks in the middle, and a bit above the middle of the space under the title
+    // keep the tracks in the middle, and a bit above the middle of their space
     this.left = width / 2 - ((swollen.left + swollen.right) / 2) * this.scale
     const spare = space - (swollen.bottom - swollen.top) * this.scale
-    this.top = title + spare * 0.35 - swollen.top * this.scale
+    this.top = above + spare * 0.35 - swollen.top * this.scale
   }
 
   // turns a normal place into a place on the screen
@@ -234,9 +292,8 @@ export class MapView {
   }
 
   // draws everything, from the bottom up
-  private draw(time: number): void {
+  private draw(time: number, width: number, height: number): void {
     const { pen } = this
-    const { clientWidth: width, clientHeight: height } = this.canvas
     // small screens get thinner lines
     const size = Math.min(1.5, Math.max(1, width / 800))
     // land outside the city
@@ -249,6 +306,7 @@ export class MapView {
     this.drawVehicles(time, size)
     this.drawTracks(size)
     this.drawLabels(width, size)
+    this.drawSelected(width, size)
   }
 
   // fills a shape, rings inside it become holes
@@ -383,6 +441,30 @@ export class MapView {
       const half = this.pen.measureText(words).width / 2
       this.write(words, x + half + 12 * size, y, font, COLOURS.hot, width)
     }
+  }
+
+  // puts a ring around the open station and writes its name
+  private drawSelected(width: number, size: number): void {
+    const name = this.selected
+    const station = name && this.stations.get(name)
+    if (!name || !station) return
+    const { pen } = this
+    const { x, y } = this.place(station)
+    pen.beginPath()
+    pen.arc(x, y, 8 * size, 0, Math.PI * 2)
+    // a dark ring under a light one shows up on everything
+    pen.strokeStyle = COLOURS.lake
+    pen.lineWidth = 6
+    pen.stroke()
+    pen.strokeStyle = COLOURS.text
+    pen.lineWidth = 2.5
+    pen.stroke()
+    // the ends of a slow part already have their names
+    if (this.stretches.some(({ from, to }) => from === name || to === name)) return
+    // stay out of the way of a line name at the same station
+    const label = Object.values(LINE_LABELS).find(([end]) => end === name)
+    const side = label ? -label[1] : -1
+    this.write(name, x, y + side * 20 * size, `600 ${13 * size}px ${FONT}`, COLOURS.text, width)
   }
 
   // writes centred words with a dark edge, and keeps them on the screen

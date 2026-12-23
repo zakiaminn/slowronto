@@ -16,10 +16,12 @@ export interface Station {
   lon: number
 }
 
-// what the server sends: the stations, and tracks like ["1", "King", "Union"]
+// what the server sends: the stations, tracks like ["1", "King", "Union"],
+// and platforms like ["13816", "Union", "1", "Finch"], where the last one is where trains go
 export interface CityMap {
   stations: Station[]
   tracks: [line: string, from: string, to: string][]
+  platforms: [id: string, station: string, line: string, toward: string][]
 }
 
 // the middle of the city, which goes in the middle of the grid
@@ -75,4 +77,30 @@ export function piecesBetween(map: CityMap, line: string, from: string, to: stri
   }
   // an empty list means there is no way
   return routes.get(to) ?? []
+}
+
+// finds the stations at the ends of a line, these have only one track
+export function lineEnds(map: CityMap, line: string): string[] {
+  // every time a station shows up on this line
+  const names = map.tracks.flatMap(([trackLine, a, b]) => (trackLine === line ? [a, b] : []))
+  // keep the ones that show up once
+  return names.filter((name) => names.indexOf(name) === names.lastIndexOf(name)).sort()
+}
+
+// lists the stations of a line in the order trains visit them
+export function stationsInOrder(map: CityMap, line: string): string[] {
+  const tracks = map.tracks.filter(([trackLine]) => trackLine === line)
+  // start at one end, or anywhere if the line has no end
+  const start = lineEnds(map, line)[0] ?? tracks[0]?.[1]
+  if (start === undefined) return []
+  // go one station further each time
+  const order = [start]
+  for (const here of order) {
+    for (const [, a, b] of tracks) {
+      // the other end of a track that touches this station
+      const next = a === here ? b : b === here ? a : null
+      if (next !== null && !order.includes(next)) order.push(next)
+    }
+  }
+  return order
 }

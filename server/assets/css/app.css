@@ -6,6 +6,8 @@
 
 /* the colours, named after what they are */
 :root {
+  /* tells the browser to use dark scrollbars and lists */
+  color-scheme: dark;
   /* the lake at night */
   --lake: #0a1f29;
   /* land outside the city */
@@ -14,6 +16,8 @@
   --text: #f3f6f0;
   /* quieter words */
   --quiet: #b4cbc6;
+  /* the edge of buttons and boxes */
+  --edge: #4d7a84;
 }
 
 /* the whole page */
@@ -93,14 +97,166 @@ h1 {
   pointer-events: auto;
 }
 
-/* the way down to the words */
-#more {
+/* the buttons at the bottom of the map */
+#controls {
   position: absolute;
-  bottom: 12px;
-  left: 12px;
+  inset: auto 12px 12px;
+  display: flex;
+  gap: 8px;
+}
+
+/* the list, the button and the link look the same */
+#controls select,
+#controls button,
+#controls a,
+#panel-close {
+  box-sizing: border-box;
   /* big enough for a thumb */
-  padding: 12px 8px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  background: var(--lake);
   color: var(--text);
+  /* 16 pixels keeps iPhones from zooming in on the list */
+  font: 600 1rem/42px ui-rounded, system-ui, sans-serif;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+/* the list takes the space that is left, and may get small on tiny phones */
+#controls select {
+  flex: 1;
+  min-width: 0;
+  max-width: 260px;
+}
+
+/* these do nothing until the map is ready */
+#controls :disabled {
+  color: var(--quiet);
+}
+
+/* says the picture is being saved, right above the buttons */
+#share-result {
+  position: absolute;
+  bottom: 56px;
+  margin: 0;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: var(--text);
+  color: var(--lake);
+  font-weight: 600;
+}
+
+/* nothing to say means nothing to see */
+#share-result:empty {
+  display: none;
+}
+
+/* the next trains at one station, above the buttons */
+#panel {
+  position: absolute;
+  inset: auto 12px 68px;
+  box-sizing: border-box;
+  /* big stations scroll inside the box so the map stays in view */
+  max-height: 46svh;
+  overflow-y: auto;
+  padding: 12px 14px 14px;
+  border: 1px solid var(--edge);
+  border-radius: 14px;
+  background: var(--lake);
+}
+
+/* hidden has to win over the styles around it */
+#panel[hidden] {
+  display: none;
+}
+
+/* the station name, with room for the close button beside it */
+#panel h2 {
+  margin: 0;
+  padding-right: 84px;
+  font-size: 1.35rem;
+  line-height: 44px;
+}
+
+/* the close button stays in the corner */
+#panel-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+}
+
+/* the note in demos */
+#panel-made-up {
+  margin: 4px 0 0;
+  color: var(--quiet);
+}
+
+/* one block for each direction or line, without dots */
+#panel-trains,
+#lines {
+  padding: 0;
+  list-style: none;
+}
+
+/* some room between the blocks */
+#panel-trains li {
+  margin-top: 10px;
+}
+
+/* the words inside the blocks sit close together */
+#panel-trains p,
+#lines p {
+  margin: 0;
+}
+
+/* where the trains go, or the name of the line */
+h3 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+/* the next trains are what people came for, numbers keep the same width while they count down */
+#panel-trains .trains {
+  font-size: 1.35rem;
+  font-weight: 700;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+
+/* how often trains come is quieter */
+#panel-trains .often {
+  color: var(--quiet);
+}
+
+/* on wide screens the box sits in the top corner, away from the tracks and the name */
+/* the number is one more than in station_panel.ts */
+@media (min-width: 1040px) {
+  #panel {
+    inset: 12px 12px auto auto;
+    width: 360px;
+  }
+}
+
+/* room between the lines */
+#lines li {
+  margin-top: 14px;
+}
+
+/* the words of an alert, set in a bit */
+#lines .alert {
+  margin-top: 4px;
+  padding-left: 14px;
+  color: var(--quiet);
+  /* keep the line breaks that are in the alert */
+  white-space: pre-line;
+}
+
+/* links in the words use the colour around them */
+#details a {
+  color: inherit;
 }
 
 /* the words under the map */
@@ -135,7 +291,7 @@ footer p {
 }
 
 /* a clear ring for people who use a keyboard */
-a:focus-visible {
+:focus-visible {
   outline: 3px solid var(--text);
   outline-offset: 3px;
 }

@@ -15,7 +15,7 @@ const alert = { id: "1", effect: "no_service", text: "No trains", lines: ["1"] }
 
 test("an update only changes the parts it has", () => {
   // the first update has everything
-  const first = addUpdate(nothingYet(), { ages, old_after: 120, alerts: [alert], vehicles: [["4401", "501", 43.6, -79.4]] }, 0)
+  const first = addUpdate(nothingYet(), { ages, old_after: 120, alerts: [alert], vehicles: [["4401", 43.6, -79.4]] }, 0)
   // the second one only has ages
   const second = addUpdate(first, { ages: { ...ages, subway_trips: 0 }, old_after: 120 }, 1000)
   // the alert and the vehicle are still there

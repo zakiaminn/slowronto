@@ -1,0 +1,137 @@
+/* Code Created by: Zaki Amin Ahmad
+ * December 23, 2026
+ * share.ts
+ * Makes a picture of the map with the name, the sentence and the time, and shares or saves it
+ */
+
+import type { MapView } from "./map_view.ts"
+
+// the picture is 4 wide and 5 high, which fits in most apps, and twice as sharp as this
+const WIDTH = 540
+const HEIGHT = 675
+// the space around the words
+const EDGE = 26
+// the letters, the same as on the page
+const FONT = "ui-rounded, system-ui, sans-serif"
+// the colours of the words
+const TEXT = "#f3f6f0"
+const DARK = "#0a1f29"
+// everything is in Toronto time, even when the phone is somewhere else
+const ZONE = "America/Toronto"
+
+// the words that go on a picture
+export interface PictureWords {
+  // the name, stretched or not
+  name: string
+  // the sentence under it
+  sentence: string
+  // true for demos
+  madeUp: boolean
+  // when it was made
+  time: Date
+}
+
+// says the time, like "Wednesday, December 23 at 7:12 a.m."
+export function sayTime(time: Date): string {
+  const day = time.toLocaleDateString("en-CA", { weekday: "long", month: "long", day: "numeric", timeZone: ZONE })
+  const clock = time.toLocaleTimeString("en-CA", { hour: "numeric", minute: "2-digit", timeZone: ZONE })
+  // some browsers use a special space that looks odd in some fonts
+  return `${day} at ${clock}`.replace(/\s/g, " ")
+}
+
+// a file name with the time in it, like slowronto-2026-12-23-0712.png
+export function fileName(time: Date): string {
+  // Swedish dates look like 2026-12-23 07:12, which sorts well
+  const text = time.toLocaleString("sv-SE", { dateStyle: "short", timeStyle: "short", timeZone: ZONE })
+  return `slowronto-${text.replace(":", "").replace(/\s/, "-")}.png`
+}
+
+// cuts a sentence into lines that fit, measure says how wide some words are
+export function wrap(sentence: string, width: number, measure: (words: string) => number): string[] {
+  const lines: string[] = []
+  for (const word of sentence.split(" ")) {
+    const line = lines.at(-1)
+    // add the word to the last line if there is room, or start a new line
+    if (line !== undefined && measure(`${line} ${word}`) <= width) lines[lines.length - 1] = `${line} ${word}`
+    else lines.push(word)
+  }
+  return lines
+}
+
+// draws the map and puts the words on it
+export function makePicture(view: MapView, words: PictureWords): HTMLCanvasElement {
+  // leave room for the words above and below the tracks
+  const canvas = view.picture(WIDTH, HEIGHT, words.madeUp ? 190 : 160, 80)
+  const pen = canvas.getContext("2d") as CanvasRenderingContext2D
+  const room = WIDTH - EDGE * 2
+  pen.textAlign = "left"
+  pen.textBaseline = "alphabetic"
+  pen.fillStyle = TEXT
+
+  // the name, as big as fits
+  pen.font = `800 60px ${FONT}`
+  const size = Math.min(60, (60 * room) / pen.measureText(words.name).width)
+  pen.font = `800 ${size}px ${FONT}`
+  pen.fillText(words.name, EDGE, EDGE + 46)
+  let y = EDGE + 82
+
+  // say that a demo is made up, dark on light so nobody misses it
+  if (words.madeUp) {
+    pen.font = `600 17px ${FONT}`
+    const note = "This delay is made up."
+    pen.beginPath()
+    pen.roundRect(EDGE, y - 20, pen.measureText(note).width + 20, 30, 6)
+    pen.fill()
+    pen.fillStyle = DARK
+    pen.fillText(note, EDGE + 10, y)
+    pen.fillStyle = TEXT
+    y += 38
+  }
+
+  // the sentence
+  pen.font = `500 20px ${FONT}`
+  for (const line of wrap(words.sentence, room, (text) => pen.measureText(text).width)) {
+    pen.fillText(line, EDGE, y)
+    y += 27
+  }
+
+  // the time, and the small print
+  pen.font = `600 17px ${FONT}`
+  pen.fillText(sayTime(words.time), EDGE, HEIGHT - EDGE - 34)
+  pen.font = `400 11.5px ${FONT}`
+  pen.fillText("Not affiliated with the TTC.", EDGE, HEIGHT - EDGE - 15)
+  pen.fillText("Contains information licensed under the Open Government Licence – Toronto.", EDGE, HEIGHT - EDGE)
+  return canvas
+}
+
+// opens the share menu on phones, and saves a file on computers
+// gives back what to tell the person, or nothing if they can already see what happened
+export async function sharePicture(view: MapView, words: PictureWords): Promise<string> {
+  // turn the drawing into a png
+  const canvas = makePicture(view, words)
+  const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/png"))
+  if (!blob) return "The picture could not be made. Try again."
+  const file = new File([blob], fileName(words.time), { type: "image/png" })
+
+  // phones and tablets have a share menu that people know
+  const touch = window.matchMedia("(pointer: coarse)").matches
+  if (touch && navigator.canShare?.({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file] })
+      return ""
+    } catch (error) {
+      // closing the menu is not a problem, anything else falls through to saving
+      if (error instanceof DOMException && error.name === "AbortError") return ""
+    }
+  }
+
+  // save it like a normal download
+  const link = document.createElement("a")
+  link.href = URL.createObjectURL(blob)
+  link.download = file.name
+  link.click()
+  // give the browser time to start before cleaning up
+  setTimeout(() => URL.revokeObjectURL(link.href), 60_000)
+  // we cannot see if the person cancels, so do not say it is done
+  return "Saving the picture."
+}
