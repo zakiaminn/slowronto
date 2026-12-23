@@ -15,6 +15,9 @@ config :slowronto, SlowrontoWeb.Endpoint,
   url: [host: "localhost"],
   # use Bandit as the web server
   adapter: Bandit.PhoenixAdapter,
+  # the biggest live message a browser may send in many small pieces
+  # endpoint.ex has the same limit for messages in one piece
+  http: [websocket_options: [max_fragmented_message_size: 1000]],
   # which modules make the error pages
   render_errors: [
     # one for web pages and one for JSON

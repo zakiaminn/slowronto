@@ -13,8 +13,6 @@ defmodule SlowrontoWeb.Router do
     plug :accepts, ["html"]
     # wrap every page in the root layout
     plug :put_root_layout, html: {SlowrontoWeb.Layouts, :root}
-    # add headers that make the page safer
-    plug :put_secure_browser_headers
   end
 
   # steps for data the browser code asks for

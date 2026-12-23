@@ -26,8 +26,8 @@ defmodule SlowrontoWeb do
   # setup for live channels
   def channel do
     quote do
-      # make it a Phoenix channel
-      use Phoenix.Channel
+      # make it a Phoenix channel, and do not write a log line for every visitor
+      use Phoenix.Channel, log_join: false
     end
   end
 

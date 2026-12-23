@@ -7,8 +7,16 @@ defmodule SlowrontoWeb.Endpoint do
   # make this the web server for our app
   use Phoenix.Endpoint, otp_app: :slowronto
 
+  # has the safe headers that Phoenix recommends
+  import Phoenix.Controller, only: [put_secure_browser_headers: 2]
+
   # where browsers open their live connection
-  socket "/socket", SlowrontoWeb.BrowserSocket, websocket: true, longpoll: false
+  # they only send tiny messages to join and to stay connected, so take nothing bigger than 1000 bytes
+  # the normal limit is 10 MB, and a few strangers could fill the memory with that
+  socket "/socket", SlowrontoWeb.BrowserSocket, websocket: [max_frame_size: 1000], longpoll: false
+
+  # everything we send gets these, also files and errors
+  plug :put_safe_headers
 
   # send files like the CSS and JavaScript straight from disk
   plug Plug.Static,
@@ -35,14 +43,20 @@ defmodule SlowrontoWeb.Endpoint do
   # time each request for the logs
   plug Plug.Telemetry, event_prefix: [:phoenix, :endpoint]
 
-  # read the data sent with a request
-  plug Plug.Parsers,
-    parsers: [:urlencoded, :json],
-    pass: ["*/*"],
-    json_decoder: Phoenix.json_library()
-
   # answer requests that only want the headers
   plug Plug.Head
   # find the right page
   plug SlowrontoWeb.Router
+
+  # tells the browser to only run and load our own files, so nobody can sneak in theirs
+  defp put_safe_headers(conn, _opts) do
+    # older iPhones need the address of the live connection spelled out
+    live = String.replace_prefix(url(), "http", "ws")
+
+    put_secure_browser_headers(conn, %{
+      "content-security-policy" =>
+        "default-src 'self'; connect-src 'self' #{live}; object-src 'none'; " <>
+          "base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    })
+  end
 end

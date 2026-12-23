@@ -4,8 +4,8 @@
 # The live connection between one browser and the server
 
 defmodule SlowrontoWeb.BrowserSocket do
-  # makes this a Phoenix socket
-  use Phoenix.Socket
+  # makes this a Phoenix socket, and do not write a log line for every visitor
+  use Phoenix.Socket, log: false
 
   # which code answers each topic, we only have one
   channel "live", SlowrontoWeb.LiveChannel
