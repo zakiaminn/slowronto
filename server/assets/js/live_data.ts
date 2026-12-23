@@ -19,8 +19,9 @@ export interface Alert {
   lines: string[]
 }
 
-// one bus or streetcar: its id, how far north and how far east
-export type Vehicle = [id: string, lat: number, lon: number]
+// one bus or streetcar: its id, and how far it is north of 43 and east of -80 degrees in steps of 0.0001 degrees
+// small numbers keep the message small
+export type Vehicle = [id: string, north: number, east: number]
 
 // how a line is doing, no_data means trains are planned but we cannot see any
 // running means there are trains but we did not see enough of them to measure delays

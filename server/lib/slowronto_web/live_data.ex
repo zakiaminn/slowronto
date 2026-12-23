@@ -55,15 +55,20 @@ defmodule SlowrontoWeb.LiveData do
     Map.merge(board, %{arrivals: arrivals, smallest_delay: Delays.smallest_minutes()})
   end
 
-  # where each bus and streetcar is, as short lists like ["4401", 43.6512, -79.3923]
+  # where each bus and streetcar is, as short lists like ["4401", 6512, 6077]
   # the first one is the vehicle, so the browser can move it from its old place
+  # the others are how far it is north of 43 degrees and east of -80 degrees, in steps of 0.0001 degrees
+  # a step is about 10 metres, which is plenty for a city map, and small numbers save 10 KB in rush hour
   defp vehicles do
     %{
       # the ones without a line are not on a trip
       vehicles:
         for %{line: line} = vehicle when line not in [nil, ""] <- latest(:surface_vehicles) do
-          # four decimals is about 10 metres, which is plenty for a city map
-          [vehicle.vehicle_id, Float.round(vehicle.lat, 4), Float.round(vehicle.lon, 4)]
+          [
+            vehicle.vehicle_id,
+            round((vehicle.lat - 43) * 10_000),
+            round((vehicle.lon + 80) * 10_000)
+          ]
         end
     }
   end

@@ -4,7 +4,7 @@
  * Draws the city on the canvas and moves it smoothly when delays change
  */
 
-import { piecesBetween, toGrid, toTracks, trackSlowness } from "./city_map.ts"
+import { piecesBetween, toGrid, toTracks, trackSlowness, vehicleToGrid } from "./city_map.ts"
 import type { CityMap } from "./city_map.ts"
 import { CITY, LAKE } from "./city_outline.ts"
 import type { Delay, Vehicle } from "./live_data.ts"
@@ -159,8 +159,9 @@ export class MapView {
   setVehicles(vehicles: Vehicle[]): void {
     const time = performance.now()
     const next = new Map<string, { from: Point; to: Point }>()
-    for (const [id, lat, lon] of vehicles) {
-      const to = toGrid(lat, lon)
+    for (const vehicle of vehicles) {
+      const [id] = vehicle
+      const to = vehicleToGrid(vehicle)
       // start from where it is drawn now, new ones just appear
       const old = this.vehicles.get(id)
       next.set(id, { from: old ? this.between(old, time) : to, to })

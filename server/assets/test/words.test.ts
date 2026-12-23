@@ -147,7 +147,10 @@ test("the list says how every line is doing and never mixes up the reasons", () 
   // before anything came in
   assert.equal(states(nothingYet())[0], "Waiting for live data.")
   // an alert about no service
-  assert.equal(states(known({ lines: { "1": "no_service" } }))[0], "Some or all of this line has no service.")
+  const stopped = known({ lines: { "1": "no_service" } })
+  assert.equal(states(stopped)[0], "Some or all of this line has no service.")
+  // but not when the alerts are too old to know if it is still true
+  assert.equal(states(stopped, NOW + 240_000)[0], "No live arrivals, so we cannot tell how it is doing.")
   // the name has both ends
   assert.equal(sayLines(map, known(), null, NOW)[1].title, "Line 2, Kennedy to Kipling")
 })

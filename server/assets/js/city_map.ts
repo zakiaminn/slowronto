@@ -4,7 +4,7 @@
  * The stations and tracks from our server, and where they go on the grid
  */
 
-import type { Delay } from "./live_data.ts"
+import type { Delay, Vehicle } from "./live_data.ts"
 import type { Point, Track } from "./warp.ts"
 import { COLUMNS, ROWS } from "./warp.ts"
 
@@ -39,6 +39,11 @@ export function toGrid(lat: number, lon: number): Point {
     x: (COLUMNS - 1) / 2 + (lon - MIDDLE_LON) * KM_PER_LON,
     y: (ROWS - 1) / 2 - (lat - MIDDLE_LAT) * KM_PER_LAT,
   }
+}
+
+// turns the short numbers of a bus or streetcar into km on the grid
+export function vehicleToGrid([, north, east]: Vehicle): Point {
+  return toGrid(43 + north / 10_000, -80 + east / 10_000)
 }
 
 // turns the map from the server into track pieces, in the same order

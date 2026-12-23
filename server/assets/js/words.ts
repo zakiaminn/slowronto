@@ -150,13 +150,13 @@ function sayState(data: LiveData, line: string, now: number): string {
   const state = data.lines[line]
   // these come from the schedule and the alerts, so old arrivals do not matter
   if (state === "closed") return "Closed right now."
-  if (state === "no_service") return "Some or all of this line has no service."
+  if (state === "no_service" && isLive(data, "subway_alerts", now)) return "Some or all of this line has no service."
   // we have not heard anything yet
   if (state === undefined || ageNow(data, "subway_trips", now) === null) return "Waiting for live data."
   // these need fresh news
-  if (state !== "no_data" && isLive(data, "subway_trips", now)) {
+  if (isLive(data, "subway_trips", now)) {
     if (state === "normal") return `No delays over ${data.smallest_delay} minutes.`
-    return "Trains are running. Still measuring how long they take."
+    if (state === "running" || state === "slow") return "Trains are running. Still measuring how long they take."
   }
   return "No live arrivals, so we cannot tell how it is doing."
 }

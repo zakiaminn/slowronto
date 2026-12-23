@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { piecesBetween, toGrid, toTracks, trackSlowness } from "../js/city_map.ts"
+import { piecesBetween, toGrid, toTracks, trackSlowness, vehicleToGrid } from "../js/city_map.ts"
 import { CITY, LAKE } from "../js/city_outline.ts"
 import { demoFrom } from "../js/demo.ts"
 import type { Delay } from "../js/live_data.ts"
@@ -44,6 +44,12 @@ test("one degree north is about 111 km and east is shorter", () => {
   const start = toGrid(43.7, -79.4)
   assert.ok(Math.abs(start.y - toGrid(43.8, -79.4).y - 11.1) < 0.1)
   assert.ok(Math.abs(toGrid(43.7, -79.3).x - start.x - 8.05) < 0.1)
+})
+
+test("the short numbers of a bus are the same place as its degrees", () => {
+  assert.deepEqual(vehicleToGrid(["4401", 6512, 6077]), toGrid(43.6512, -79.3923))
+  // west of -80 and south of 43 still works
+  assert.ok(vehicleToGrid(["1", -10, -10]).x < vehicleToGrid(["1", 0, 0]).x)
 })
 
 test("finds the way between two stations on a line", () => {

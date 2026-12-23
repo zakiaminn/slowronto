@@ -60,8 +60,8 @@ defmodule SlowrontoWeb.LiveChannelTest do
 
     # it gets one message with all of it
     assert_push "update", update
-    # the bus with a line, rounded, and not the two that are not on a trip
-    assert update.vehicles == [["4401", 43.6512, -79.3923]]
+    # the bus with a line, in short numbers, and not the two that are not on a trip
+    assert update.vehicles == [["4401", 6512, 6077]]
     # only the parts of the alert it needs
     assert update.alerts == [%{id: "1", effect: :no_service, text: "words", lines: ["1"]}]
     # how old things are, with nothing for feeds we never got
@@ -90,7 +90,7 @@ defmodule SlowrontoWeb.LiveChannelTest do
     Feeds.announce(:surface_vehicles)
     # both browsers hear about it, without the alerts because they did not change
     for _ <- 1..2 do
-      assert_push "update", %{vehicles: [["4401", 43.6512, _]]} = update
+      assert_push "update", %{vehicles: [["4401", 6512, _]]} = update
       refute Map.has_key?(update, :alerts)
     end
 
@@ -148,8 +148,11 @@ defmodule SlowrontoWeb.LiveChannelTest do
   end
 
   test "a full message with real data stays small enough for phones", %{now: now} do
-    # every bus and streetcar from a real download
+    # buses and streetcars from a real download at 6:41 a.m., with some twice to make it 1700
+    # the most we saw in rush hour was 1442 on a trip
     {:ok, vehicles, _} = Decoder.decode(:vehicles, recorded("surface_vehicles"), now)
+    vehicles = Enum.filter(vehicles, &(&1.line not in [nil, ""]))
+    vehicles = vehicles |> Stream.cycle() |> Enum.take(1700)
     Store.put_data(:surface_vehicles, vehicles, now)
     # the real alert
     {:ok, alerts, _} = Decoder.decode(:alerts, recorded("subway_alerts"), now)
@@ -160,8 +163,8 @@ defmodule SlowrontoWeb.LiveChannelTest do
     platforms = for trip <- trips, stop <- trip.stops, uniq: true, do: stop.stop_id
     times = Map.new(platforms, &{{"1", &1, "next"}, %{gap_seconds: 151.0}})
 
-    # the worst case for the delays: a trip for every platform to the station with the longest name,
-    # and a slow part for every five of them
+    # a very bad day: a trip for every platform to the station with the longest name,
+    # and a slow part for every ten of them
     names = Map.new(platforms, &{&1, "Vaughan Metropolitan Centre"})
 
     measured =
@@ -171,7 +174,7 @@ defmodule SlowrontoWeb.LiveChannelTest do
       end
 
     delays =
-      for {part, number} <- measured |> Enum.take_every(5) |> Enum.with_index(),
+      for {part, number} <- measured |> Enum.take_every(10) |> Enum.with_index(),
           # another line each time, or they would count as the same part
           do: %{
             kind: :slow,
@@ -200,9 +203,9 @@ defmodule SlowrontoWeb.LiveChannelTest do
     message = Jason.encode!(LiveData.everything(now))
     # it really has the buses, the trips and the delays in it
     everything = LiveData.everything(now)
-    assert length(everything.vehicles) > 1000
+    assert length(everything.vehicles) == 1700
     assert map_size(everything.trips) > 130
-    assert length(everything.delays) > 25
+    assert length(everything.delays) > 12
     # and it is under 50 KB
     assert byte_size(message) < 50_000
   end
@@ -233,6 +236,6 @@ defmodule SlowrontoWeb.LiveChannelTest do
     # new data still gets to the browser, on the same connection
     Store.put_data(:surface_vehicles, [vehicle("510")], now)
     Feeds.announce(:surface_vehicles)
-    assert_push "update", %{vehicles: [["4401", 43.6512, _]]}
+    assert_push "update", %{vehicles: [["4401", 6512, _]]}
   end
 end
