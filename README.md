@@ -46,7 +46,7 @@ Only the server itself can open that port, so the tunnel is the only way in. To 
 
 ## Work on it
 
-You need Elixir 1.17 or newer, and Node 24 for the browser tests. Run these in `server/`. The first one is only needed once:
+You need Elixir 1.20 or newer, and Node 24 for the browser tests. Run these in `server/`. The first one is only needed once:
 
 ```bash
 mix setup

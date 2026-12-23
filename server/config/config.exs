@@ -39,7 +39,7 @@ config :esbuild,
     # run it from the assets folder
     cd: Path.expand("../assets", __DIR__),
     # lets TypeScript import from our Elixir packages
-    env: %{"NODE_PATH" => [Path.expand("../deps", __DIR__), Mix.Project.build_path()]}
+    env: %{"NODE_PATH" => Path.expand("../deps", __DIR__)}
   ]
 
 # how each log line looks

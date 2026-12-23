@@ -15,7 +15,7 @@ defmodule Slowronto.MixProject do
       # our version
       version: "0.1.0",
       # the Elixir versions we work with
-      elixir: "~> 1.17",
+      elixir: "~> 1.20",
       # which folders to compile
       elixirc_paths: elixirc_paths(Mix.env()),
       # in production, stop everything if the app stops
@@ -24,8 +24,6 @@ defmodule Slowronto.MixProject do
       aliases: aliases(),
       # the packages we need
       deps: deps(),
-      # also run the template compiler
-      compilers: [:phoenix_live_view] ++ Mix.compilers(),
       # reload code when files change
       listeners: [Phoenix.CodeReloader]
     ]
@@ -36,8 +34,8 @@ defmodule Slowronto.MixProject do
     [
       # start with this module
       mod: {Slowronto.Application, []},
-      # also turn on logging and the runtime tools
-      extra_applications: [:logger, :runtime_tools]
+      # also turn on logging
+      extra_applications: [:logger]
     ]
   end
 
@@ -62,7 +60,7 @@ defmodule Slowronto.MixProject do
       # talks to databases with SQL
       {:ecto_sql, "~> 3.13"},
       # lets Ecto use SQLite
-      {:ecto_sqlite3, ">= 0.0.0"},
+      {:ecto_sqlite3, "~> 0.27"},
       # refreshes the browser when files change
       {:phoenix_live_reload, "~> 1.2", only: :dev},
       # gives us the HTML templates, we do not use its live pages
