@@ -3,10 +3,10 @@
 # .gitignore
 # Lists the files git should leave out of the repo
 
-# raw feed recordings, they are too big for git
-recordings/
-# downloaded schedule files, they are too big for git
-schedule/
+# raw feed recordings, they are too big for git, only the folder at the top
+/recordings/
+# downloaded schedule files, they are too big for git, only the folder at the top
+/schedule/
 # python virtual environment
 .venv/
 # python cache folders

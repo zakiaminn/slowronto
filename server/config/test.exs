@@ -24,6 +24,16 @@ config :slowronto, SlowrontoWeb.Endpoint,
   # tests do not need a real server running
   server: false
 
+# tests never go looking for new schedules by themselves
+config :slowronto, :update_schedule, false
+
+# tests get made-up answers instead of using the web
+config :slowronto, :schedule_http,
+  # send every request to the test's own answers
+  plug: {Req.Test, Slowronto.Schedule.Source},
+  # do not try again when an answer is an error
+  retry: false
+
 # only show warnings and errors
 config :logger, level: :warning
 

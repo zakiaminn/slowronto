@@ -72,7 +72,15 @@ defmodule Slowronto.MixProject do
       # reads and writes JSON
       {:jason, "~> 1.2"},
       # the web server
-      {:bandit, "~> 1.5"}
+      {:bandit, "~> 1.5"},
+      # downloads things from the web
+      {:req, "~> 0.7.5"},
+      # reads files inside a zip a little at a time
+      {:unzip, "~> 0.13.0"},
+      # reads csv files
+      {:nimble_csv, "~> 1.3"},
+      # knows about time zones and daylight saving
+      {:tz, "~> 0.28.4"}
     ]
   end
 

@@ -46,6 +46,12 @@ config :logger, :default_formatter,
   # include the id of the web request
   metadata: [:request_id]
 
+# use the tz package for time zones like America/Toronto
+config :elixir, :time_zone_database, Tz.TimeZoneDatabase
+
+# look for new schedules while the server runs
+config :slowronto, :update_schedule, true
+
 # use Jason to read and write JSON
 config :phoenix, :json_library, Jason
 
