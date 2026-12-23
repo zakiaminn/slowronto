@@ -43,6 +43,11 @@ function shared(a: Box, b: Box): number {
   return across > 0 && down > 0 ? across * down : 0
 }
 
+// true if a box does not cover any other words
+export function isFree(box: Box, words: Box[]): boolean {
+  return words.every((other) => shared(box, other) === 0)
+}
+
 // the box that covers the least, and the first one of those when there are more
 export function clearest(boxes: Box[], words: Box[], track: Point[]): Box {
   // how bad a box is

@@ -7,7 +7,7 @@
 import { piecesBetween, toGrid, toTracks, trackSlowness, vehicleToGrid } from "./city_map.ts"
 import type { CityMap } from "./city_map.ts"
 import { CITY, LAKE } from "./city_outline.ts"
-import { boxesAround, clearest } from "./labels.ts"
+import { boxesAround, clearest, isFree } from "./labels.ts"
 import type { Box, Side } from "./labels.ts"
 import type { Delay, Vehicle } from "./live_data.ts"
 import { COLUMNS, moved, normalGrid, ROWS, Warp } from "./warp.ts"
@@ -456,7 +456,7 @@ export class MapView {
     this.words = []
     // slow parts that touch share a station, and its name is only needed once
     const written = new Set<string>()
-    for (const { delay, spots, flat } of this.labels) {
+    for (const [place, { delay, spots, flat }] of this.labels.entries()) {
       const { kind, from, to, minutes } = delay
       // under a flat track, or to the right of a steep one
       const sides: Side[] = flat ? ["below", "above", "right", "left"] : ["right", "left", "below", "above"]
@@ -473,7 +473,8 @@ export class MapView {
         if (written.has(name)) continue
         written.add(name)
         const around = i === 0 ? [...ABOVE, ...BELOW] : [...BELOW, ...ABOVE]
-        this.write(name, [at], around, 14 * size, 600, 13 * size, COLOURS.text, width)
+        // only the most important delay always gets its names, the others only when there is room
+        this.write(name, [at], around, 14 * size, 600, 13 * size, COLOURS.text, width, place > 0)
       }
     }
     for (const [line, [name, side]] of Object.entries(LINE_LABELS)) {
@@ -514,6 +515,7 @@ export class MapView {
     pixels: number,
     colour: string,
     width: number,
+    skip = false,
   ): void {
     const { pen } = this
     pen.font = `${weight} ${pixels}px ${FONT}`
@@ -523,6 +525,8 @@ export class MapView {
       .flatMap((at) => boxesAround(at, sides, gap, wide, pixels * 1.2))
       .map((box) => ({ ...box, x: Math.min(width - wide / 2, Math.max(wide / 2, box.x)) }))
     const box = clearest(boxes, this.words, this.trackPoints)
+    // some words are better left out than written over others
+    if (skip && !isFree(box, this.words)) return
     this.words.push(box)
     pen.textAlign = "center"
     pen.textBaseline = "middle"

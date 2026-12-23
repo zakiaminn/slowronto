@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { boxesAround, clearest } from "../js/labels.ts"
+import { boxesAround, clearest, isFree } from "../js/labels.ts"
 import type { Side } from "../js/labels.ts"
 
 // words of 60 by 16 pixels around the middle of a map
@@ -51,4 +51,11 @@ test("words go further away when every side is full", () => {
 test("words always get a place, even when there is no clear one", () => {
   const all = { x: 200, y: 200, width: 400, height: 400 }
   assert.ok(clearest(around(["above", "below"]), [all], []))
+})
+
+test("we can tell when words would cover other words", () => {
+  const box = { x: 200, y: 200, width: 60, height: 16 }
+  assert.ok(isFree(box, []))
+  assert.ok(isFree(box, [{ ...box, y: 220 }]))
+  assert.ok(!isFree(box, [{ ...box, x: 250 }]))
 })
