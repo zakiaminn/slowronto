@@ -23,7 +23,26 @@ export interface Alert {
 export type Vehicle = [id: string, lat: number, lon: number]
 
 // how a line is doing, no_data means trains are planned but we cannot see any
-export type LineState = "running" | "no_service" | "closed" | "no_data"
+// running means there are trains but we did not see enough of them to measure delays
+export type LineState = "slow" | "normal" | "running" | "no_service" | "closed" | "no_data"
+
+// a part of a line that is slow or has no trains
+export interface Delay {
+  // what is wrong
+  kind: "slow" | "no_service"
+  // the line, and the stations at both ends, trains go from the first to the second
+  line: string
+  from: string
+  to: string
+  // how many times slower than normal it is, from 1 to 5
+  slowness: number
+  // how many extra minutes that adds, or null when there are no trains
+  minutes: number | null
+}
+
+// a short trip from one platform: where it goes, the normal seconds, and the seconds right now if we know
+// the wait for the train is in both times
+export type Trip = [to: string, normal: number, now: number | null]
 
 // everything the server can send, an update may have only some of it
 export interface Update {
@@ -41,6 +60,14 @@ export interface Update {
   gaps?: Record<string, number>
   // how each line is doing
   lines?: Record<string, LineState>
+  // every slow part and every part with no service, the most important one first
+  delays?: Delay[]
+  // delays smaller than this many minutes are not in there
+  smallest_delay?: number
+  // how slow each line is as a whole, from 1 to 5
+  slowness?: Record<string, number>
+  // a short trip from each platform
+  trips?: Record<string, Trip>
 }
 
 // everything we know right now
@@ -62,6 +89,10 @@ export function nothingYet(): LiveData {
     arrivals: {},
     gaps: {},
     lines: {},
+    delays: [],
+    smallest_delay: 10,
+    slowness: {},
+    trips: {},
     receivedAt: 0,
     arrivalsAt: 0,
   }
@@ -74,11 +105,27 @@ export function addUpdate(data: LiveData, update: Update, now: number): LiveData
   return { ...data, ...update, receivedAt: now, arrivalsAt: update.arrivals ? now : data.arrivalsAt }
 }
 
+// true if we have this feed and it is not too old to call live
+export function isLive(data: LiveData, feed: FeedName, now: number): boolean {
+  const age = ageNow(data, feed, now)
+  return age !== null && age <= data.old_after
+}
+
+// the delays to show right now, slow parts come from the trains and parts with no service from the alerts
+export function delaysNow(data: LiveData, now: number): Delay[] {
+  // old news must not stretch the map
+  return data.delays.filter(({ kind }) => isLive(data, kind === "slow" ? "subway_trips" : "subway_alerts", now))
+}
+
+// how slow the slowest line is as a whole right now, 1 when nothing is wrong or when we do not know
+export function worstLine(data: LiveData, now: number): number {
+  return Math.max(1, ...delaysNow(data, now).map(({ line }) => data.slowness[line] ?? 1))
+}
+
 // the seconds until each train at a platform right now, or none if the predictions are too old
 export function arrivalsNow(data: LiveData, platform: string, now: number): number[] {
   // old predictions are worse than none
-  const age = ageNow(data, "subway_trips", now)
-  if (age === null || age > data.old_after) return []
+  if (!isLive(data, "subway_trips", now)) return []
   // the time since they came, and never go backwards if the clock changes
   const waited = Math.max(0, (now - data.arrivalsAt) / 1000)
   // take that off, and leave out trains that are gone

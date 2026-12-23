@@ -6,7 +6,9 @@
 
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { addUpdate, ageNow, nothingYet, sayAge, sayFeed } from "../js/live_data.ts"
+import { addUpdate, ageNow, delaysNow, nothingYet, sayAge, sayFeed, worstLine } from "../js/live_data.ts"
+import type { Delay } from "../js/live_data.ts"
+import { wordmark } from "../js/wordmark.ts"
 
 // ages like the server sends them
 const ages = { subway_trips: 10, subway_alerts: 5, surface_vehicles: 40, surface_trips: null }
@@ -66,4 +68,30 @@ test("ages are in plain words", () => {
     "1 minute old",
     "10 minutes old",
   ])
+})
+
+test("delays only count while the feed they come from is live", () => {
+  // slow comes from the trains and no service comes from the alerts
+  const slow: Delay = { kind: "slow", line: "1", from: "Union", to: "Bloor-Yonge", slowness: 2.4, minutes: 14 }
+  const none: Delay = { kind: "no_service", line: "2", from: "Kipling", to: "Jane", slowness: 5, minutes: null }
+  const update = { ages: { ...ages, subway_trips: 60 }, old_after: 120, delays: [none, slow], slowness: { "1": 1.2, "2": 1.8, "4": 3 } }
+  const data = addUpdate(nothingYet(), update, 0)
+  assert.deepEqual(delaysNow(data, 0), [none, slow])
+  // the slowest line that has a delay, line 4 has none so its number is not used
+  assert.equal(worstLine(data, 0), 1.8)
+  // the trains are too old after another minute, and the alerts a minute later
+  assert.deepEqual(delaysNow(data, 61_000), [none])
+  assert.deepEqual(delaysNow(data, 116_000), [])
+  assert.equal(worstLine(data, 116_000), 1)
+  // nothing at all, and an empty list takes the delay away
+  assert.equal(worstLine(nothingYet(), 0), 1)
+  assert.deepEqual(delaysNow(addUpdate(data, { ...update, delays: [] }, 1000), 1000), [])
+})
+
+test("the name stretches for how slow the whole line is", () => {
+  const slow: Delay = { kind: "slow", line: "1", from: "Union", to: "Bloor-Yonge", slowness: 2.4, minutes: 14 }
+  const name = (slowness: number) =>
+    wordmark(worstLine(addUpdate(nothingYet(), { ages, old_after: 120, delays: [slow], slowness: { "1": slowness } }, 0), 0))
+  // 14 minutes on a line of 70, half as long again, and twice as long
+  assert.deepEqual([1.2, 1.5, 2].map(name), ["Slooowronto", "Slooooowronto", "Slooooooooowronto"])
 })

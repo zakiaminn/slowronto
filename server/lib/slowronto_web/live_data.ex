@@ -6,6 +6,7 @@
 defmodule SlowrontoWeb.LiveData do
   # shorter names for the modules we use
   alias Slowronto.{Feeds, Subway}
+  alias Slowronto.Subway.Delays
 
   # everything we know, for a browser that just joined
   def everything(now \\ System.os_time(:second)) do
@@ -49,11 +50,9 @@ defmodule SlowrontoWeb.LiveData do
     # the newest answer
     board = Subway.latest(now)
     # send seconds from now and not times, because the clock on a phone can be wrong
-    %{
-      board
-      | arrivals:
-          Map.new(board.arrivals, fn {id, times} -> {id, Enum.map(times, &(&1 - now))} end)
-    }
+    arrivals = Map.new(board.arrivals, fn {id, times} -> {id, Enum.map(times, &(&1 - now))} end)
+    # the words also need to know which delays are too small to be in there
+    Map.merge(board, %{arrivals: arrivals, smallest_delay: Delays.smallest_minutes()})
   end
 
   # where each bus and streetcar is, as short lists like ["4401", 43.6512, -79.3923]

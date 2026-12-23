@@ -123,10 +123,12 @@ defmodule SlowrontoWeb.LiveChannelTest do
     assert everything.gaps == %{"A" => 151}
     # the rest is sent as it is
     for part <- [:lines, :delays, :slowness, :trips], do: assert(everything[part] == board[part])
+    # so the site can say "no delays over 10 minutes"
+    assert everything.smallest_delay == 10
 
     # open browsers get only this part and the ages
     keys = LiveData.changed(:subway_now, now) |> Map.keys() |> Enum.sort()
-    assert keys == ~w(ages arrivals delays gaps lines old_after slowness trips)a
+    assert keys == ~w(ages arrivals delays gaps lines old_after slowness smallest_delay trips)a
   end
 
   test "only alerts that are active now are sent", %{now: now} do

@@ -1,7 +1,7 @@
 /* Code Created by: Zaki Amin Ahmad
  * December 23, 2026
  * words.test.ts
- * Checks the words for arrivals, lines and the share picture
+ * Checks the words for arrivals, delays, lines and the share picture
  */
 
 import assert from "node:assert/strict"
@@ -9,9 +9,9 @@ import { test } from "node:test"
 import { lineEnds, stationsInOrder } from "../js/city_map.ts"
 import { demoFrom } from "../js/demo.ts"
 import { addUpdate, arrivalsNow, nothingYet } from "../js/live_data.ts"
-import type { LiveData, Update } from "../js/live_data.ts"
+import type { Delay, LiveData, Update } from "../js/live_data.ts"
 import { fileName, sayTime, wrap } from "../js/share.ts"
-import { otherAlerts, sayArrival, sayLines, sayMinutes, sayOften, sayStation } from "../js/words.ts"
+import { otherAlerts, sayArrival, sayHeadline, sayLines, sayMinutes, sayOften, sayStation, sayTrip } from "../js/words.ts"
 import { map } from "./random_delays.ts"
 
 // any moment works
@@ -28,22 +28,31 @@ function known(changes: Partial<Update> = {}): LiveData {
       old_after: 120,
       arrivals: { [UNION]: [0, 120, 300] },
       gaps: { [UNION]: 151 },
-      lines: { "1": "running", "2": "running", "4": "running", "5": "no_data", "6": "closed" },
+      lines: { "1": "normal", "2": "normal", "4": "running", "5": "no_data", "6": "closed" },
+      delays: [],
+      smallest_delay: 10,
+      slowness: {},
+      trips: { [UNION]: ["Bloor-Yonge", 612, 1440] },
       ...changes,
     },
     NOW,
   )
 }
 
+// a slow part and a part with no trains
+const SLOW: Delay = { kind: "slow", line: "1", from: "Eglinton", to: "Union", slowness: 1.7, minutes: 14 }
+const NONE: Delay = { kind: "no_service", line: "2", from: "Jane", to: "Kipling", slowness: 5, minutes: null }
+
 // the direction toward Finch at Union
 const toFinch = (data: LiveData, now = NOW) =>
   sayStation(map, data, "Union", now).find(({ title }) => title === "Line 1 toward Finch")
 
-test("a station shows the next trains and how often they come", () => {
+test("a station shows the next trains, how often they come and how long a trip takes", () => {
   assert.deepEqual(toFinch(known()), {
     title: "Line 1 toward Finch",
     trains: "Now, 2 min, 5 min",
     often: "Every 2.5 min now, normally 2.5 min",
+    trip: "To Bloor-Yonge with the wait: 24 min now, normally 10 min",
   })
   // Union has two directions, and St George has two on each of its two lines
   assert.equal(sayStation(map, known(), "Union", NOW).length, 2)
@@ -69,6 +78,39 @@ test("no trains always comes with the right reason", () => {
   assert.equal(toFinch(known({ ...none, lines: { "1": "closed" } }))?.trains, "Closed right now")
   // the normal gap is still there
   assert.equal(toFinch(known(none))?.often, "Normally every 2.5 min")
+  // and the normal trip, but not the one from 4 minutes ago
+  assert.equal(toFinch(known(), NOW + 240_000)?.trip, "To Bloor-Yonge with the wait: normally 10 min")
+})
+
+test("a trip only says the parts we know", () => {
+  // not measured yet, and no trains planned from here
+  assert.equal(sayTrip(["Bloor-Yonge", 612, null], true), "To Bloor-Yonge with the wait: normally 10 min")
+  assert.equal(sayTrip(undefined, true), "")
+})
+
+test("the sentence says the most important thing and never that all is well when we do not know", () => {
+  const say = (changes: Partial<Update> = {}, now = NOW) => sayHeadline(known(changes), now)
+  const ages = known().ages
+  // a delay with its minutes, and no service without any
+  assert.equal(say({ delays: [SLOW] }), "Line 1 is 14 minutes slower than normal between Eglinton and Union.")
+  assert.equal(say({ delays: [NONE, SLOW] }), "Line 2 has no service between Jane and Kipling.")
+  // only the lines that we measured are called fine
+  assert.equal(say(), "No delays over 10 minutes on Lines 1 and 2.")
+  assert.equal(say({ lines: { "1": "no_data", "4": "normal" } }), "No delays over 10 minutes on Line 4.")
+  assert.equal(say({ lines: { "1": "normal", "2": "normal", "4": "normal" } }), "No delays over 10 minutes on Lines 1, 2 and 4.")
+  // and not the ones the TTC warns about
+  const warning = { id: "1", effect: "significant_delays", text: "Line 1: delays", lines: ["1"] }
+  assert.equal(say({ alerts: [warning] }), "No delays over 10 minutes on Line 2.")
+  // trains we did not measure yet, no trains, and closed for the night are all different
+  assert.equal(say({ lines: { "1": "running", "6": "closed" } }), "Trains are running. Still measuring how long they take.")
+  assert.equal(say({ lines: { "1": "no_data", "6": "closed" } }), "We cannot see enough trains to know about delays.")
+  assert.equal(say({ lines: { "1": "closed", "6": "closed" } }), "The subway is closed right now.")
+  // nothing yet, old trains also when there was a delay, and old alerts
+  assert.equal(sayHeadline(nothingYet(), NOW), "Waiting for live subway data.")
+  const old = "The live subway data is 4 minutes old, so this is the normal map."
+  assert.equal(say({}, NOW + 230_000), old)
+  assert.equal(say({ delays: [SLOW] }, NOW + 230_000), old)
+  assert.equal(say({ ages: { ...ages, subway_alerts: 500 } }), "Subway alerts are not coming in, so we could miss a problem.")
 })
 
 test("says how often trains come with only the parts we know", () => {
@@ -84,14 +126,24 @@ test("says how often trains come with only the parts we know", () => {
 test("the list says how every line is doing and never mixes up the reasons", () => {
   const states = (data: LiveData, now = NOW) => sayLines(map, data, null, now).map((line) => line.state)
   assert.deepEqual(states(known()), [
-    "Trains are running. Delays are not measured yet.",
-    "Trains are running. Delays are not measured yet.",
-    "Trains are running. Delays are not measured yet.",
+    "No delays over 10 minutes.",
+    "No delays over 10 minutes.",
+    "Trains are running. Still measuring how long they take.",
     "No live arrivals, so we cannot tell how it is doing.",
     "Closed right now.",
   ])
-  // when the news gets old we stop saying that trains are running
-  assert.equal(states(known(), NOW + 240_000)[0], "No live arrivals, so we cannot tell how it is doing.")
+  // every delay is there, on its own line
+  const both = known({ delays: [NONE, SLOW, { ...SLOW, from: "Finch", to: "Sheppard-Yonge", minutes: 11 }] })
+  assert.deepEqual(states(both).slice(0, 2), [
+    "Line 1 is 14 minutes slower than normal between Eglinton and Union. " +
+      "Line 1 is 11 minutes slower than normal between Finch and Sheppard-Yonge.",
+    "Line 2 has no service between Jane and Kipling.",
+  ])
+  // when the news gets old we stop saying that a line is slow or fine
+  const slow = known({ lines: { "1": "slow", "2": "normal" }, delays: [SLOW] })
+  for (const line of [0, 1]) {
+    assert.equal(states(slow, NOW + 240_000)[line], "No live arrivals, so we cannot tell how it is doing.")
+  }
   // before anything came in
   assert.equal(states(nothingYet())[0], "Waiting for live data.")
   // an alert about no service

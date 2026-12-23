@@ -107,6 +107,7 @@ export class StationPanel {
         make("h3", direction.title),
         make("p", direction.trains, "trains"),
         make("p", direction.often, "often"),
+        make("p", direction.trip, "often"),
       )
       return block
     })

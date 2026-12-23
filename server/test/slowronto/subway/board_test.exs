@@ -138,6 +138,9 @@ defmodule Slowronto.Subway.BoardTest do
     assert build(measured: [measured(120)]).trips == %{"A" => ["Second", 166, 286]}
     # we did not see enough trains to know
     assert build(measured: [measured(nil)]).trips == %{"A" => ["Second", 166, nil]}
+    # nobody can take it when there are no trains
+    trips = build(measured: [measured(120)], delays: [no_service()]).trips
+    assert trips == %{"A" => ["Second", 166, nil]}
   end
 
   test "a line is only slow or normal when we measured it" do

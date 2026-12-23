@@ -6,11 +6,13 @@
 
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { piecesBetween, toGrid, toTracks } from "../js/city_map.ts"
+import { piecesBetween, toGrid, toTracks, trackSlowness } from "../js/city_map.ts"
 import { CITY, LAKE } from "../js/city_outline.ts"
-import { demoFrom, sayDelay } from "../js/demo.ts"
-import { COLUMNS, ROWS } from "../js/warp.ts"
+import { demoFrom } from "../js/demo.ts"
+import type { Delay } from "../js/live_data.ts"
+import { COLUMNS, moved, ROWS, Warp } from "../js/warp.ts"
 import { wordmark } from "../js/wordmark.ts"
+import { sayDelay } from "../js/words.ts"
 import { map } from "./random_delays.ts"
 
 test("every station is inside the city outline", () => {
@@ -81,4 +83,40 @@ test("the name stretches from 1 o to 9", () => {
     "Slooooooooowronto",
     "Slooooooooowronto",
   ])
+})
+
+test("a live delay swells the city where it is, and nowhere when there is none", () => {
+  const delay: Delay = { kind: "slow", line: "1", from: "Union", to: "Bloor-Yonge", slowness: 2.4, minutes: 14 }
+  // how far apart two stations are drawn
+  const warp = new Warp(toTracks(map))
+  const drawn = (delays: Delay[], from: string, to: string) => {
+    const { grid } = warp.safe(trackSlowness(map, delays))
+    const [a, b] = [from, to].map((name) => {
+      const station = map.stations.find((one) => one.name === name)
+      assert.ok(station)
+      const { x, y } = toGrid(station.lat, station.lon)
+      return moved(grid, x, y)
+    })
+    return Math.hypot(a.x - b.x, a.y - b.y)
+  }
+  const normal = drawn([], "Union", "Bloor-Yonge")
+  // it is clearly longer, but never as long as the real delay, that is why the minutes are written next to it
+  const slow = drawn([delay], "Union", "Bloor-Yonge")
+  assert.ok(slow > normal * 1.3 && slow < normal * 2.4, `${slow / normal}`)
+  // the far end of the city hardly moves
+  assert.ok(Math.abs(drawn([delay], "Kipling", "Islington") / drawn([], "Kipling", "Islington") - 1) < 0.1)
+  // no trains at all is the most the map can do
+  assert.ok(drawn([{ ...delay, kind: "no_service", slowness: 5 }], "Union", "Bloor-Yonge") > slow)
+})
+
+test("two delays on the same track do not add up", () => {
+  const north: Delay = { kind: "slow", line: "1", from: "Union", to: "Bloor-Yonge", slowness: 2.4, minutes: 14 }
+  // the other direction is less slow and goes one station further
+  const south: Delay = { ...north, from: "Rosedale", to: "Union", slowness: 2, minutes: 11 }
+  const slowness = trackSlowness(map, [south, north])
+  assert.ok(piecesBetween(map, "1", "Union", "Bloor-Yonge").every((piece) => slowness[piece] === 2.4))
+  assert.deepEqual(piecesBetween(map, "1", "Bloor-Yonge", "Rosedale").map((piece) => slowness[piece]), [2])
+  // everything else is normal, also with a station that is not on the map
+  assert.equal(slowness.filter((one) => one > 1).length, 7)
+  assert.ok(trackSlowness(map, [{ ...north, to: "Somewhere" }]).every((one) => one === 1))
 })

@@ -4,11 +4,10 @@
  * Draws the city on the canvas and moves it smoothly when delays change
  */
 
-import { piecesBetween, toGrid, toTracks } from "./city_map.ts"
+import { piecesBetween, toGrid, toTracks, trackSlowness } from "./city_map.ts"
 import type { CityMap } from "./city_map.ts"
 import { CITY, LAKE } from "./city_outline.ts"
-import type { SlowStretch } from "./demo.ts"
-import type { Vehicle } from "./live_data.ts"
+import type { Delay, Vehicle } from "./live_data.ts"
 import { COLUMNS, distanceToTrack, moved, normalGrid, ROWS, Warp } from "./warp.ts"
 import type { Point, Track } from "./warp.ts"
 
@@ -79,10 +78,10 @@ export class MapView {
   private goal: Float64Array
   // when the last change started
   private changedAt = -Infinity
-  // the slow parts, for the labels
-  private stretches: SlowStretch[] = []
-  // where the minutes go for each slow part
-  private spots: Point[] = []
+  // the parts that get a label, and where their minutes go
+  private labels: { delay: Delay; spot: Point }[] = []
+  // the track pieces with no trains
+  private stopped = new Set<number>()
   // where each bus is and where it was, by its id
   private vehicles = new Map<string, { from: Point; to: Point }>()
   private vehiclesAt = -Infinity
@@ -116,26 +115,30 @@ export class MapView {
     new ResizeObserver(() => this.plan()).observe(canvas)
   }
 
-  // changes the delays, the map moves there by itself
-  setDelays(stretches: SlowStretch[]): void {
-    this.stretches = stretches
-    this.spots = stretches.map((stretch) => this.clearSpot(stretch))
-    // no delay is 1
-    const ratios = new Float64Array(this.tracks.length).fill(1)
-    for (const { line, from, to, ratio } of stretches) {
-      // when two delays overlap the worst one wins
-      for (const piece of piecesBetween(this.map, line, from, to)) ratios[piece] = Math.max(ratios[piece], ratio)
+  // changes the delays, the map moves there by itself, the most important delay comes first
+  setDelays(delays: Delay[]): void {
+    this.labels = []
+    this.stopped = new Set()
+    // the pieces that already have a label
+    const taken = new Set<number>()
+    for (const delay of delays) {
+      const pieces = piecesBetween(this.map, delay.line, delay.from, delay.to)
+      if (delay.kind === "no_service") for (const piece of pieces) this.stopped.add(piece)
+      // both directions share a track, and two labels on it could not be read, the list still has both
+      if (pieces.length > 0 && !pieces.some((piece) => taken.has(piece))) {
+        this.labels.push({ delay, spot: this.clearSpot(pieces) })
+      }
+      for (const piece of pieces) taken.add(piece)
     }
     // move from what is drawn now to the new delays, eased back so nothing folds
     this.before = this.now
-    this.goal = this.warp.safe(ratios).ratios
+    this.goal = this.warp.safe(trackSlowness(this.map, delays)).ratios
     this.changedAt = performance.now()
     this.plan()
   }
 
   // finds the station on a slow part that is furthest from all other tracks, so the minutes have room
-  private clearSpot({ line, from, to }: SlowStretch): Point {
-    const pieces = piecesBetween(this.map, line, from, to)
+  private clearSpot(pieces: number[]): Point {
     const others = this.tracks.filter((_, i) => !pieces.includes(i))
     // how much room a place has
     const room = (place: Point) => Math.min(...others.map((track) => distanceToTrack(place.x, place.y, track)))
@@ -381,13 +384,14 @@ export class MapView {
     pen.globalAlpha = 1
   }
 
-  // draws the lines and stations, slow parts are hot and thicker
+  // draws the lines and stations, slow parts are hot and thicker, and parts with no trains are dashed
   private drawTracks(size: number): void {
     const { pen } = this
     const calm = new Path2D()
     const slow = new Path2D()
+    const stopped = new Path2D()
     for (const [i, { from, to }] of this.tracks.entries()) {
-      const path = this.now[i] > 1.01 ? slow : calm
+      const path = this.now[i] <= 1.01 ? calm : this.stopped.has(i) ? stopped : slow
       // four short pieces, so the track bends with the city
       for (let s = 0; s <= 4; s++) {
         const { x, y } = this.place({ x: from.x + ((to.x - from.x) * s) / 4, y: from.y + ((to.y - from.y) * s) / 4 })
@@ -403,6 +407,11 @@ export class MapView {
     pen.strokeStyle = COLOURS.hot
     pen.lineWidth = 6 * size
     pen.stroke(slow)
+    // round ends would fill the gaps
+    pen.lineCap = "butt"
+    pen.setLineDash([5 * size, 4 * size])
+    pen.stroke(stopped)
+    pen.setLineDash([])
     // the stations, small beads in the calm colour so they show up on slow parts too
     pen.beginPath()
     for (const station of this.stations.values()) {
@@ -414,7 +423,7 @@ export class MapView {
     pen.fill()
   }
 
-  // writes the names of the lines, and the real minutes beside each slow part
+  // writes the names of the lines, and the real minutes beside each slow part or that it has no service
   private drawLabels(width: number, size: number): void {
     for (const [line, [name, side]] of Object.entries(LINE_LABELS)) {
       const station = this.stations.get(name)
@@ -422,19 +431,21 @@ export class MapView {
       const { x, y } = this.place(station)
       this.write(`Line ${line}`, x, y + side * 14 * size, `600 ${12 * size}px ${FONT}`, COLOURS.text, width)
     }
-    for (const [i, { from, to, minutes }] of this.stretches.entries()) {
-      // the names at both ends
-      for (const [name, side] of [[from, -1], [to, 1]] as const) {
+    for (const { delay, spot } of this.labels) {
+      const { kind, from, to, minutes } = delay
+      // the names at both ends, above the higher one and below the lower one
+      const ends = [from, to].flatMap((name) => {
         const station = this.stations.get(name)
-        if (!station) continue
-        const { x, y } = this.place(station)
+        return station ? [{ name, ...this.place(station) }] : []
+      })
+      ends.sort((a, b) => a.y - b.y)
+      for (const [i, { name, x, y }] of ends.entries()) {
+        const side = i === 0 ? -1 : 1
         this.write(name, x, y + side * 14 * size, `600 ${13 * size}px ${FONT}`, COLOURS.text, width)
       }
       // the minutes go to the right of the clear spot
-      const spot = this.spots[i]
-      if (!spot) continue
       const { x, y } = this.place(spot)
-      const words = `${minutes} min slower`
+      const words = kind === "no_service" ? "No service" : `${minutes} min slower`
       const font = `700 ${17 * size}px ${FONT}`
       // half the width of the words, because they are written from their middle
       this.pen.font = font
@@ -460,7 +471,7 @@ export class MapView {
     pen.lineWidth = 2.5
     pen.stroke()
     // the ends of a slow part already have their names
-    if (this.stretches.some(({ from, to }) => from === name || to === name)) return
+    if (this.labels.some(({ delay }) => delay.from === name || delay.to === name)) return
     // stay out of the way of a line name at the same station
     const label = Object.values(LINE_LABELS).find(([end]) => end === name)
     const side = label ? -label[1] : -1

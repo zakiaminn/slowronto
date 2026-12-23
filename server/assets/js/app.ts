@@ -6,16 +6,15 @@
 
 import type { CityMap } from "./city_map.ts"
 import { connect } from "./connection.ts"
-import { demoFrom, sayDelay } from "./demo.ts"
-import type { SlowStretch } from "./demo.ts"
-import { nothingYet, sayFeed } from "./live_data.ts"
-import type { FeedName } from "./live_data.ts"
+import { demoFrom } from "./demo.ts"
+import { delaysNow, nothingYet, sayFeed, worstLine } from "./live_data.ts"
+import type { Delay, FeedName } from "./live_data.ts"
 import { MapView } from "./map_view.ts"
 import { make, part, refill, setText } from "./page.ts"
 import { sharePicture } from "./share.ts"
 import { StationPanel } from "./station_panel.ts"
 import { wordmark } from "./wordmark.ts"
-import { otherAlerts, sayLines } from "./words.ts"
+import { otherAlerts, sayDelay, sayHeadline, sayLines } from "./words.ts"
 
 // what people see for each feed
 const FEED_LABELS: Record<FeedName, string> = {
@@ -40,6 +39,8 @@ let loaded: { map: CityMap; view: MapView; panel: StationPanel } | null = null
 // the name and the sentence on the screen, the share picture uses them too
 let name = wordmark(1)
 let sentence = ""
+// the delays on the map, as text so we can see if they changed
+let shown = "[]"
 
 // changes the sentence under the name, and what screen readers hear for the map
 function setHeadline(text: string): void {
@@ -64,6 +65,8 @@ function showStatus(): void {
   // the rest needs the map
   if (!loaded) return
   loaded.panel.tick()
+  // a demo plays its own delay
+  if (!demo) showDelays(delaysNow(data, now), worstLine(data, now), sayHeadline(data, now))
   refill("lines", sayLines(loaded.map, data, demo, now), (line) => {
     // the name, how it is doing, and its alerts
     const row = document.createElement("li")
@@ -100,25 +103,25 @@ async function loadMap(): Promise<void> {
   showStatus()
   // the share button works now
   part<HTMLButtonElement>("share").disabled = false
+  // the real delays are on the map already, a demo shows the normal city first
   if (demo) {
-    // show the normal city first, then the delay
     setHeadline("Everything is on schedule.")
-    setTimeout(() => startDemo(demo), DEMO_WAIT)
-  } else {
-    // we do not measure delays yet, so do not say that all is well
-    setHeadline("This is the normal map. Live delays are not measured yet.")
+    // stretch the name for the made-up part and not for the whole line, because this shows what it can do
+    const worst = Math.max(...demo.map((delay) => delay.slowness))
+    setTimeout(() => showDelays(demo, worst, demo.map(sayDelay).join(" ")), DEMO_WAIT)
   }
 }
 
-// plays the made-up delay
-function startDemo(stretches: SlowStretch[]): void {
-  // swell the city
-  loaded?.view.setDelays(stretches)
-  // say it in words
-  setHeadline(stretches.map(sayDelay).join(" "))
-  // stretch the name for the worst one
-  name = wordmark(Math.max(...stretches.map((stretch) => stretch.ratio)))
+// swells the city, stretches the name for how slow it is, and says it in words
+function showDelays(delays: Delay[], worst: number, words: string): void {
+  setHeadline(words)
+  name = wordmark(worst)
   setText("wordmark", name)
+  // moving the city is a lot of work, so only do it when something is different
+  const text = JSON.stringify(delays)
+  if (text === shown) return
+  shown = text
+  loaded?.view.setDelays(delays)
 }
 
 // say what is made up in a demo before anything else shows
@@ -148,5 +151,5 @@ connect((newData, isConnected) => {
   showStatus()
 })
 
-// the ages and arrivals change every second, even when nothing comes in
+// the ages and arrivals change every second, and delays go away when they get old, even when nothing comes in
 setInterval(showStatus, 1000)

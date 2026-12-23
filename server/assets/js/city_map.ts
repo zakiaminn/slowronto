@@ -4,6 +4,7 @@
  * The stations and tracks from our server, and where they go on the grid
  */
 
+import type { Delay } from "./live_data.ts"
 import type { Point, Track } from "./warp.ts"
 import { COLUMNS, ROWS } from "./warp.ts"
 
@@ -77,6 +78,19 @@ export function piecesBetween(map: CityMap, line: string, from: string, to: stri
   }
   // an empty list means there is no way
   return routes.get(to) ?? []
+}
+
+// how many times slower than normal each track piece is, in the same order as map.tracks
+export function trackSlowness(map: CityMap, delays: Delay[]): Float64Array {
+  // no delay is 1
+  const slowness = new Float64Array(map.tracks.length).fill(1)
+  for (const delay of delays) {
+    // when two delays overlap the worst one wins, both directions share a track
+    for (const piece of piecesBetween(map, delay.line, delay.from, delay.to)) {
+      slowness[piece] = Math.max(slowness[piece], delay.slowness)
+    }
+  }
+  return slowness
 }
 
 // finds the stations at the ends of a line, these have only one track

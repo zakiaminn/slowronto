@@ -4,6 +4,9 @@
 # Puts the next trains, the delays and how each line is doing in one small answer, without touching anything live
 
 defmodule Slowronto.Subway.Board do
+  # a shorter name for the module that finds the delays
+  alias Slowronto.Subway.Delays
+
   # a train this many seconds late may still be at the platform
   @just_left 30
   # predictions are whole minutes, so two trains closer than this are the same minute
@@ -38,7 +41,7 @@ defmodule Slowronto.Subway.Board do
       # how slow each line is as a whole, from 1 to 5
       slowness: Map.new(info.slowness, fn {line, slowness} -> {line, short(slowness)} end),
       # how long a short trip from each platform takes
-      trips: Map.new(info.measured, &trip(&1, info.names))
+      trips: Map.new(info.measured, &trip(&1, info))
     }
   end
 
@@ -64,8 +67,10 @@ defmodule Slowronto.Subway.Board do
 
   # a short trip as {platform, [where it goes, normal seconds, seconds right now or nil]}
   # a list is smaller than a map, and there is one for each platform
-  defp trip(trip, names) do
-    now = if trip.extra, do: round(trip.normal + trip.extra)
+  defp trip(trip, %{names: names, delays: delays}) do
+    # nobody can take this trip when there are no trains on a part of it
+    stopped? = Enum.any?(delays, &(&1.kind == :no_service and Delays.overlap?(&1, trip)))
+    now = if trip.extra && not stopped?, do: round(trip.normal + trip.extra)
     {elem(trip.direction.platforms, trip.from), [name(trip, :to, names), round(trip.normal), now]}
   end
 

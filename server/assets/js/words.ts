@@ -1,15 +1,13 @@
 /* Code Created by: Zaki Amin Ahmad
  * December 23, 2026
  * words.ts
- * Turns arrivals and line states into the plain words people read
+ * Turns arrivals, delays and line states into the plain words people read
  */
 
 import type { CityMap } from "./city_map.ts"
 import { lineEnds } from "./city_map.ts"
-import type { SlowStretch } from "./demo.ts"
-import { sayDelay } from "./demo.ts"
-import type { LiveData } from "./live_data.ts"
-import { ageNow, arrivalsNow, sayAge } from "./live_data.ts"
+import type { Delay, LiveData, Trip } from "./live_data.ts"
+import { ageNow, arrivalsNow, delaysNow, isLive, sayAge } from "./live_data.ts"
 
 // one direction at a station
 export interface Direction {
@@ -19,6 +17,8 @@ export interface Direction {
   trains: string
   // how often trains come right now and normally
   often: string
+  // how long a short trip takes right now and normally
+  trip: string
 }
 
 // one line in the list
@@ -53,6 +53,53 @@ export function sayOften(waits: number[], normal: number | undefined): string {
   return ""
 }
 
+// says how long a short trip takes with the wait, right now if we know it and normally
+export function sayTrip(trip: Trip | undefined, live: boolean): string {
+  // trains do not go anywhere from here, or not at this hour
+  if (!trip) return ""
+  const [to, normal, now] = trip
+  // whole minutes, because the feed does not know more than that
+  const minutes = (seconds: number) => `${Math.round(seconds / 60)} min`
+  const right = live && now !== null ? `${minutes(now)} now, normally ${minutes(normal)}` : `normally ${minutes(normal)}`
+  return `To ${to} with the wait: ${right}`
+}
+
+// says a delay in one plain sentence
+export function sayDelay({ kind, line, from, to, minutes }: Delay): string {
+  if (kind === "no_service") return `Line ${line} has no service between ${from} and ${to}.`
+  return `Line ${line} is ${minutes} minute${minutes === 1 ? "" : "s"} slower than normal between ${from} and ${to}.`
+}
+
+// puts names in a sentence, like "Line 2" or "Lines 1, 2 and 4"
+function sayNames(lines: string[]): string {
+  if (lines.length === 1) return `Line ${lines[0]}`
+  return `Lines ${lines.slice(0, -1).join(", ")} and ${lines.at(-1)}`
+}
+
+// the one sentence under the name, it never says all is well when we do not know
+export function sayHeadline(data: LiveData, now: number): string {
+  // the most important delay
+  const [worst] = delaysNow(data, now)
+  if (worst) return sayDelay(worst)
+  // we have not heard anything yet
+  const age = ageNow(data, "subway_trips", now)
+  if (age === null) return "Waiting for live subway data."
+  // each line and how it is doing, in order
+  const states = Object.entries(data.lines).sort(([a], [b]) => a.localeCompare(b))
+  if (states.length > 0 && states.every(([, state]) => state === "closed")) return "The subway is closed right now."
+  // the news is too old, so the map went back to normal
+  if (age > data.old_after) return `The live subway data is ${sayAge(age)}, so this is the normal map.`
+  // without the alerts we could miss that there is no service
+  if (!isLive(data, "subway_alerts", now)) return "Subway alerts are not coming in, so we could miss a problem."
+  // the lines that we measured, and that have no alert about delays that we did not see ourselves
+  const warned = data.alerts.filter(({ effect }) => effect === "significant_delays").flatMap(({ lines }) => lines)
+  const fine = states.filter(([line, state]) => state === "normal" && !warned.includes(line)).map(([line]) => line)
+  if (fine.length > 0) return `No delays over ${data.smallest_delay} minutes on ${sayNames(fine)}.`
+  // trains, but not enough of them yet
+  if (states.some(([, state]) => state === "running")) return "Trains are running. Still measuring how long they take."
+  return "We cannot see enough trains to know about delays."
+}
+
 // everything to show for one station
 export function sayStation(map: CityMap, data: LiveData, station: string, now: number): Direction[] {
   // how old the predictions are
@@ -75,38 +122,42 @@ export function sayStation(map: CityMap, data: LiveData, station: string, now: n
         title: `Line ${line} toward ${toward}`,
         trains: waits.length > 0 ? waits.map(sayArrival).join(", ") : why,
         often: sayOften(waits, data.gaps[id]),
+        trip: sayTrip(data.trips[id], isLive(data, "subway_trips", now)),
       }
     })
 }
 
 // how each line is doing, demo is the made-up delay or null
-export function sayLines(map: CityMap, data: LiveData, demo: SlowStretch[] | null, now: number): LineRow[] {
-  // how old the predictions are
-  const age = ageNow(data, "subway_trips", now)
+export function sayLines(map: CityMap, data: LiveData, demo: Delay[] | null, now: number): LineRow[] {
+  // the real delays, or the made-up ones
+  const delays = demo ?? delaysNow(data, now)
   // each line once, in order
   const lines = [...new Set(map.tracks.map(([line]) => line))].sort()
   return lines.map((line) => {
     const title = `Line ${line}, ${lineEnds(map, line).join(" to ")}`
+    // everything that is wrong on this line
+    const wrong = delays.filter((delay) => delay.line === line).map(sayDelay).join(" ")
     // a demo has its own made-up states and no real alerts
-    if (demo) {
-      const slow = demo.filter((stretch) => stretch.line === line)
-      return { title, state: slow.length > 0 ? slow.map(sayDelay).join(" ") : "On schedule.", alerts: [] }
-    }
+    if (demo) return { title, state: wrong || "On schedule.", alerts: [] }
     // the real alerts for this line
     const alerts = data.alerts.filter((alert) => alert.lines.includes(line)).map((alert) => alert.text)
-    return { title, state: sayState(data.lines[line], age, data.old_after), alerts }
+    return { title, state: wrong || sayState(data, line, now), alerts }
   })
 }
 
-// says how a line is doing, and never says all is well when we do not know
-function sayState(state: LiveData["lines"][string] | undefined, age: number | null, oldAfter: number): string {
+// says how a line without a delay is doing, and never says all is well when we do not know
+function sayState(data: LiveData, line: string, now: number): string {
+  const state = data.lines[line]
   // these come from the schedule and the alerts, so old arrivals do not matter
   if (state === "closed") return "Closed right now."
   if (state === "no_service") return "Some or all of this line has no service."
   // we have not heard anything yet
-  if (state === undefined || age === null) return "Waiting for live data."
-  // trains, but only if the news is fresh
-  if (state === "running" && age <= oldAfter) return "Trains are running. Delays are not measured yet."
+  if (state === undefined || ageNow(data, "subway_trips", now) === null) return "Waiting for live data."
+  // these need fresh news
+  if (state !== "no_data" && isLive(data, "subway_trips", now)) {
+    if (state === "normal") return `No delays over ${data.smallest_delay} minutes.`
+    return "Trains are running. Still measuring how long they take."
+  }
   return "No live arrivals, so we cannot tell how it is doing."
 }
 

@@ -10,6 +10,9 @@ defmodule Slowronto.Subway.Delays do
   # nothing is slower than this, and a part with no trains is always this slow
   @slowest 5
 
+  # the same in minutes, so the words on the site always match it
+  def smallest_minutes, do: div(@smallest, 60)
+
   # finds every slow part and every part with no service
   # directions and trips come from trips.ex, alerts are the ones that are active now
   def find(directions, trips, alerts) do
@@ -101,8 +104,8 @@ defmodule Slowronto.Subway.Delays do
   defp chunk(place, []), do: {:cont, [place]}
   defp chunk(place, group), do: {:cont, group, [place]}
 
-  # true if two parts share some track
-  defp overlap?(a, b), do: a.direction == b.direction and a.from < b.to and b.from < a.to
+  # true if two parts share some track, trips count as parts too
+  def overlap?(a, b), do: a.direction == b.direction and a.from < b.to and b.from < a.to
 
   # live time compared to normal time, kept between 1 and 5
   defp slowness(live, normal), do: (live / normal) |> max(1) |> min(@slowest)
