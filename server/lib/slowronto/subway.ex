@@ -1,7 +1,7 @@
 # Code Created by: Zaki Amin Ahmad
 # December 23, 2026
 # subway.ex
-# Watches the subway feeds and keeps the newest arrivals and line states ready for browsers
+# Watches the subway feeds and keeps the newest arrivals, delays and line states ready for browsers
 
 defmodule Slowronto.Subway do
   # makes this a long running process
@@ -13,7 +13,7 @@ defmodule Slowronto.Subway do
   # shorter names for the modules we use
   alias Slowronto.{Feeds, Schedule}
   alias Slowronto.Feeds.Store
-  alias Slowronto.Subway.Board
+  alias Slowronto.Subway.{Board, Delays, History, Trips}
 
   # look again this often even with no new data, because a line can close or a feed can get old
   @look_again :timer.seconds(30)
@@ -32,13 +32,16 @@ defmodule Slowronto.Subway do
   end
 
   # the newest answer, anyone can read it without waiting for this process
-  def latest do
+  def latest(now \\ System.os_time(:second)) do
     # it is kept next to the feeds so it is still there if this process crashes
     case Store.data(:subway_now) do
-      # we have one
-      {:ok, board, _made_at} -> board
+      # an old one means that something keeps going wrong, so do not show it for hours
+      {:ok, board, made_at} ->
+        if now - made_at <= Feeds.old_after(), do: board, else: Board.empty()
+
       # we have not worked it out yet
-      :none -> Board.empty()
+      :none ->
+        Board.empty()
     end
   end
 
@@ -71,8 +74,10 @@ defmodule Slowronto.Subway do
   defp work_it_out(state) do
     # the time now
     now = System.os_time(:second)
+    # everything we need, and the delays that come out of it
+    info = collect(now)
     # build it
-    board = Board.build(collect(now), now)
+    board = info |> Map.merge(measure(info)) |> Board.build(now)
     # save it
     Store.put_data(:subway_now, board, now)
     # LiveUpdates hears this and sends it to browsers
@@ -84,32 +89,88 @@ defmodule Slowronto.Subway do
     # crashing here would start this again at once, crash again, and take everything down
     error ->
       Logger.error("could not work out the subway: #{Exception.message(error)}")
+      # browsers have to hear it when the last good one gets too old
+      Feeds.announce(:subway_now)
       # try again when there is news
       {:noreply, state}
   end
 
+  # finds the delays, this also needs the trains from the last few minutes
+  defp measure(info) do
+    # each line and way to go
+    directions = Trips.directions(info.times)
+    # how long every short trip takes
+    trips = info |> remember(directions) |> History.trips(directions) |> only_seen(info.trips)
+    # the parts that are slow or have no trains
+    delays = Delays.find(directions, trips, info.alerts)
+    %{measured: trips, delays: delays, slowness: Delays.line_slowness(directions, delays)}
+  rescue
+    # the next trains can still be fine, so go on without the delays
+    error ->
+      Logger.error("could not measure the delays: #{Exception.message(error)}")
+      # start over, so the bad part cannot get stuck in there
+      save_history(History.new())
+      %{measured: [], delays: [], slowness: %{}}
+  end
+
+  # a line that just lost all its trains could be doing anything, so say nothing about it
+  defp only_seen(measured, trips) do
+    lines = for %{line: line} <- trips, uniq: true, do: line
+    Enum.map(measured, &if(&1.direction.line in lines, do: &1, else: %{&1 | extra: nil}))
+  end
+
+  # when the trains are old we know nothing about right now
+  defp remember(%{trips_live?: false}, _directions), do: History.new()
+
+  # adds the newest trains to the last few minutes, adding the same ones twice changes nothing
+  defp remember(info, directions) do
+    # it is kept next to the feeds so a crash does not make us measure for 10 minutes again
+    history =
+      case Store.data(:subway_history) do
+        {:ok, history, _saved_at} -> history
+        :none -> History.new()
+      end
+
+    history = History.add(history, directions, info.trips, info.made_at)
+    save_history(history)
+    history
+  end
+
+  # keeps it for the next time
+  defp save_history(history),
+    do: Store.put_data(:subway_history, history, System.os_time(:second))
+
   # gets everything the board needs
   defp collect(now) do
     # what is normal this hour, or nothing if there is no schedule yet
-    {lines, times} =
+    {lines, names, times} =
       case Schedule.normal_now(DateTime.from_unix!(now)) do
-        {:ok, normal} -> {Schedule.lines(normal.version_id), normal.times}
-        {:error, :no_schedule} -> {[], %{}}
+        {:ok, %{version_id: id, times: times}} ->
+          {Schedule.lines(id), Schedule.station_names(id), times}
+
+        {:error, :no_schedule} ->
+          {[], %{}, %{}}
       end
 
-    # the newest predictions, or none
-    trips =
+    # the newest predictions and when they were made, or none
+    {trips, made_at} =
       case Feeds.latest(:subway_trips) do
-        {:ok, trips, _made_at} -> trips
-        :none -> []
+        {:ok, trips, made_at} -> {trips, made_at}
+        :none -> {[], nil}
       end
+
+    # how old the feeds are
+    status = Feeds.status(now)
 
     # put it together
     %{
       trips: trips,
-      trips_live?: Feeds.status(now).subway_trips.state == :live,
-      alerts: Feeds.active_alerts(now),
+      made_at: made_at,
+      trips_live?: status.subway_trips.state == :live,
+      # when the alerts are old we do not know if they are still true
+      alerts: if(status.subway_alerts.state == :live, do: Feeds.active_alerts(now), else: []),
       lines: lines,
+      names: names,
       times: times
     }
   end

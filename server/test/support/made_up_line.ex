@@ -6,8 +6,11 @@
 defmodule Slowronto.MadeUpLine do
   # the parts of the feed format we need
   import Slowronto.FeedData, only: [feed: 2, train: 3]
-  # reads the feed like the server does
+  # reads the feed like the server does, and has the database
   alias Slowronto.Feeds.Decoder
+  alias Slowronto.Repo
+  # the tables of a schedule
+  alias Slowronto.Schedule.{Day, Normal, Stop, Version}
   # puts the downloads together like the server does
   alias Slowronto.Subway.{History, Trips}
 
@@ -32,20 +35,56 @@ defmodule Slowronto.MadeUpLine do
   # the directions made from those times
   def directions, do: Trips.directions(times())
 
-  # a moment this many minutes after the first train
-  def at(minutes), do: @start + round(minutes * 60)
+  # puts the line in the database with the same times at every hour, so tests work at any time of day
+  def save_schedule do
+    %{id: id} =
+      Repo.insert!(%Version{
+        source_updated_at: "made up",
+        starts_on: ~D[2026-12-20],
+        ends_on: ~D[2027-01-02]
+      })
+
+    # one kind of day is enough, other dates use it too
+    Repo.insert!(%Day{version_id: id, date: ~D[2026-12-23], day_type: "1"})
+
+    for place <- 0..@last do
+      name = "Station #{place} Station - Platform"
+      Repo.insert!(%Stop{version_id: id, stop_id: "P#{place}", name: name, lat: 43.7, lon: -79.4})
+    end
+
+    rows =
+      for hour <- 0..30, {{line, from, to}, normal} <- times() do
+        Map.merge(normal, %{
+          version_id: id,
+          day_type: "1",
+          hour: hour,
+          line: line,
+          from_stop: from,
+          to_stop: to
+        })
+      end
+
+    # the table wants numbers with a decimal point
+    rows = for row <- rows, do: %{row | ride_seconds: @ride / 1, gap_seconds: @gap / 1}
+    Repo.insert_all(Normal, rows)
+  end
+
+  # a moment this many minutes after the first train, start can say when that one left
+  def at(minutes, start \\ @start), do: start + round(minutes * 60)
 
   # runs the line and adds a download every 30 seconds, and gives back the history at the end
-  # changes can have :hold, :slow and :missing, see run/1, and :edit to change the trips of a download
+  # changes can have :start, :hold, :slow and :missing, see run/1, and :edit to change the trips of a download
   def history(minutes, changes \\ []) do
     # what every train does all day
     trains = run(changes)
     edit = Keyword.get(changes, :edit, fn trips, _minute -> trips end)
+    start = Keyword.get(changes, :start, @start)
 
     for minute <- halves(minutes), reduce: History.new() do
       history ->
         # make the bytes and read them back
-        {:ok, trips, made_at} = Decoder.decode(:trips, download(trains, at(minute)), at(minute))
+        now = at(minute, start)
+        {:ok, trips, made_at} = Decoder.decode(:trips, download(trains, now), now)
         # the feeds process never passes on an empty list
         case edit.(trips, minute) do
           [] -> history
@@ -67,17 +106,19 @@ defmodule Slowronto.MadeUpLine do
   end
 
   # when each train really gets to each platform, as a map from train number to a list of times
+  # start: when the first train leaves
   # hold: {place, from, to} stops everyone at a platform between two minutes
   # slow: {first, last, seconds} adds seconds to every ride between two platforms
   # missing: a list of train numbers that never left
   def run(changes \\ []) do
     missing = Keyword.get(changes, :missing, [])
+    start = Keyword.get(changes, :start, @start)
 
     # one train after the other, because each one has to stay behind the last one
     {trains, _last} =
       for number <- 0..40, number not in missing, reduce: {%{}, nil} do
         {trains, in_front} ->
-          arrivals = drive(@start + number * @gap, in_front, changes)
+          arrivals = drive(start + number * @gap, in_front, changes)
           {Map.put(trains, number, arrivals), arrivals}
       end
 
@@ -87,6 +128,7 @@ defmodule Slowronto.MadeUpLine do
   # drives one train to the end of the line
   defp drive(leaves, in_front, changes) do
     {hold_at, hold_from, hold_to} = Keyword.get(changes, :hold, {nil, 0, 0})
+    start = Keyword.get(changes, :start, @start)
     {slow_from, slow_to, extra} = Keyword.get(changes, :slow, {0, 0, 0})
 
     Enum.reduce(1..@last, [leaves], fn place, [before | _] = arrivals ->
@@ -95,8 +137,8 @@ defmodule Slowronto.MadeUpLine do
       # stay behind the train in front, and wait until it left the platform
       time = Enum.max([before + ride | free(in_front, place)])
       # nobody leaves the platform with the hold before it is over
-      held? = place - 1 == hold_at and time in at(hold_from)..at(hold_to)
-      [if(held?, do: at(hold_to) + ride, else: time) | arrivals]
+      held? = place - 1 == hold_at and time in at(hold_from, start)..at(hold_to, start)
+      [if(held?, do: at(hold_to, start) + ride, else: time) | arrivals]
     end)
     |> Enum.reverse()
   end

@@ -84,6 +84,9 @@ defmodule Slowronto.Schedule do
   # gives back every platform and station in a schedule
   def stops(version_id), do: Repo.all(from s in Stop, where: s.version_id == ^version_id)
 
+  # gives back the station name for each platform in a schedule
+  def station_names(version_id), do: version_id |> stops() |> CityMap.station_names()
+
   # gives back the name of every line in a schedule, in order
   def lines(version_id) do
     # look at all the pairs and keep each line once

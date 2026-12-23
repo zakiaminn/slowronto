@@ -19,7 +19,7 @@ defmodule SlowrontoWeb.LiveData do
   def changed(:subway_alerts, now), do: now |> ages() |> Map.merge(alerts(now))
   # new bus and streetcar positions
   def changed(:surface_vehicles, now), do: now |> ages() |> Map.merge(vehicles())
-  # new arrivals and line states
+  # new arrivals, delays and line states
   def changed(:subway_now, now), do: now |> ages() |> Map.merge(subway(now))
   # browsers do not need the raw predictions, only how old they are
   def changed(_feed, now), do: ages(now)
@@ -44,10 +44,10 @@ defmodule SlowrontoWeb.LiveData do
     }
   end
 
-  # the next trains at each platform, the normal gaps, and how each line is doing
+  # the next trains at each platform, the normal gaps, the delays and how each line is doing
   defp subway(now) do
     # the newest answer
-    board = Subway.latest()
+    board = Subway.latest(now)
     # send seconds from now and not times, because the clock on a phone can be wrong
     %{
       board

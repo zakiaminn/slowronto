@@ -102,6 +102,15 @@ defmodule Slowronto.Subway.DelaysTest do
     assert delays(60, edit: parked) == []
   end
 
+  test "a slow line that loses all its trains is not called slow any more" do
+    slow = {4, 8, 180}
+    # one other line keeps the feed going
+    other = %{line: "2", vehicle_id: "1", trip_id: "other", stops: [%{stop_id: "X", time: 0}]}
+    gone = fn trips, minute -> if minute > 60, do: [other], else: trips end
+    assert [_] = delays(60, slow: slow, edit: gone)
+    assert delays(64, slow: slow, edit: gone) == []
+  end
+
   test "a part with no service is always the slowest, and the rest is not touched" do
     assert [part] = delays(60, [], [no_service(["P3", "P4", "P5", "some other line"])])
     assert %{kind: :no_service, from: 3, to: 5, slowness: 5} = part

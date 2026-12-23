@@ -4,6 +4,13 @@
 # Turns platforms into stations and tracks that can be drawn on a map, and says where each platform's trains go
 
 defmodule Slowronto.Schedule.CityMap do
+  # gives back the station name for each platform, stops is every platform and station
+  def station_names(stops) do
+    # look up stops by their id
+    by_id = Map.new(stops, &{&1.stop_id, &1})
+    Map.new(stops, &{&1.stop_id, station_name(by_id, &1)})
+  end
+
   # stops is every platform and station, pairs is a list of {line, from platform, to platform}
   def build(stops, pairs) do
     # look up stops by their id
@@ -11,7 +18,7 @@ defmodule Slowronto.Schedule.CityMap do
     # the platforms trains really use
     used = pairs |> Enum.flat_map(fn {_line, from, to} -> [from, to] end) |> Enum.uniq()
     # the station name for each platform
-    names = Map.new(used, &{&1, station_name(by_id, &1)})
+    names = stops |> station_names() |> Map.take(used)
 
     # one track for each pair of stations, trains in both directions share it
     tracks =
@@ -55,9 +62,7 @@ defmodule Slowronto.Schedule.CityMap do
   end
 
   # some platforms are missing their station, so we go by name and not by id
-  defp station_name(by_id, id) do
-    # the platform
-    platform = by_id[id]
+  defp station_name(by_id, platform) do
     # its station if it has one, or the platform itself
     stop = by_id[platform.parent_id] || platform
     # "Spadina Station - Northbound Platform" becomes "Spadina"

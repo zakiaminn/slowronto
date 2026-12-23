@@ -14,6 +14,8 @@ defmodule Slowronto.Subway.Trips do
   @memory 300
   # two trains closer than this many seconds are the same one, the feed only counts whole minutes
   @same_train 45
+  # a ride that ended more than this many seconds ago says nothing about right now
+  @old_ride 1800
 
   # turns the normal times of this hour into directions, one for each line and way to go
   def directions(times) do
@@ -60,6 +62,8 @@ defmodule Slowronto.Subway.Trips do
   # gives back a map from {line, platform} to the extra seconds for the ride and for the wait
   def look(directions, trains, now) do
     for direction <- directions,
+        # without any train to follow we would only repeat old news
+        trains?(direction, trains),
         # the trains on this side of this line
         runs = runs(direction, trains),
         # a train that others passed is parked, it must not count
@@ -124,6 +128,17 @@ defmodule Slowronto.Subway.Trips do
     Enum.find((from + 1)..last, last, &(elem(clock, &1) - elem(clock, from) >= @ride))
   end
 
+  # true if any train is at a platform of this direction or on its way to one
+  defp trains?(direction, trains) do
+    Enum.any?(trains, fn {{line, _vehicle}, places} ->
+      line == direction.line and here?(direction, places)
+    end)
+  end
+
+  # true if this train is in this direction right now, false when it turned around or went to bed
+  defp here?(direction, places),
+    do: Enum.any?(places, fn {id, {state, _}} -> state != :gone and direction.places[id] end)
+
   # what each train did on its newest run in this direction
   defp runs(direction, trains) do
     for {{line, _vehicle} = train, places} <- trains, line == direction.line do
@@ -135,9 +150,7 @@ defmodule Slowronto.Subway.Trips do
       %{
         train: train,
         stops: newest_run(been, direction.last),
-        # false when it turned around or went to bed
-        here?:
-          Enum.any?(places, fn {id, {state, _}} -> state != :gone and direction.places[id] end)
+        here?: here?(direction, places)
       }
     end
     # some trains have not been anywhere here yet
@@ -189,7 +202,7 @@ defmodule Slowronto.Subway.Trips do
     done =
       runs
       |> Enum.map(&finished(direction, &1, from, to))
-      |> Enum.reject(&is_nil/1)
+      |> Enum.filter(&(&1 && now - &1.got_there <= @old_ride))
       |> Enum.max_by(& &1.got_there, fn -> nil end)
 
     # the trains behind it that are still on the way, and how late they are already

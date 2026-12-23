@@ -1,7 +1,7 @@
 # Code Created by: Zaki Amin Ahmad
 # December 23, 2026
 # board_test.exs
-# Checks the next trains and that the line states never get mixed up
+# Checks the next trains, the delays and that the line states never get mixed up
 
 defmodule Slowronto.Subway.BoardTest do
   # these tests touch nothing live so they can run beside others
@@ -20,6 +20,21 @@ defmodule Slowronto.Subway.BoardTest do
   # an alert about a line
   defp alert(effect, line), do: %{effect: effect, lines: [line]}
 
+  # one part of line 1, from A to B or the other way
+  defp part(changes) do
+    direction = %{line: "1", platforms: {"A", "B"}}
+    Map.merge(%{direction: direction, from: 0, to: 1}, Map.new(changes))
+  end
+
+  # a delay of some minutes, or no service
+  defp slow(minutes, changes \\ []),
+    do: part([kind: :slow, extra: minutes * 60, slowness: 2.3456] ++ changes)
+
+  defp no_service, do: part(kind: :no_service, extra: 9999, slowness: 5)
+
+  # a trip that took this many extra seconds
+  defp measured(extra), do: part(normal: 165.7, extra: extra, long?: true)
+
   # builds a board, line 1 has trains planned unless the test says something else
   defp build(changes) do
     # the usual parts
@@ -28,7 +43,11 @@ defmodule Slowronto.Subway.BoardTest do
       trips_live?: true,
       alerts: [],
       lines: ["1"],
-      times: %{{"1", "A", "B"} => %{ride_seconds: 90.0, gap_seconds: 151.4}}
+      times: %{{"1", "A", "B"} => %{ride_seconds: 90.0, gap_seconds: 151.4}},
+      names: %{"A" => "First", "B" => "Second"},
+      measured: [],
+      delays: [],
+      slowness: %{}
     }
 
     # put the test's own parts on top
@@ -90,5 +109,55 @@ defmodule Slowronto.Subway.BoardTest do
   test "trains that all left do not make a line look like it is running" do
     # line 6 sends old trains all day
     assert build(trips: [trip("1", [{"A", -100}])]).lines == %{"1" => :no_data}
+  end
+
+  test "delays have station names and whole minutes, and the worst one is first" do
+    # the other way around, a bit worse, on another line and with no trains
+    back = %{line: "1", platforms: {"B", "A"}}
+    other = %{line: "2", platforms: {"A", "B"}}
+    delays = [slow(11), slow(14.4, direction: back), slow(12, direction: other), no_service()]
+
+    assert build(delays: delays).delays == [
+             # nobody knows how many minutes no trains cost you
+             %{
+               kind: :no_service,
+               line: "1",
+               from: "First",
+               to: "Second",
+               slowness: 5.0,
+               minutes: nil
+             },
+             # the same part in both directions is only there once
+             %{kind: :slow, line: "1", from: "Second", to: "First", slowness: 2.35, minutes: 14},
+             %{kind: :slow, line: "2", from: "First", to: "Second", slowness: 2.35, minutes: 12}
+           ]
+  end
+
+  test "trips have the normal time and the time right now, wait included" do
+    # it is only a list to keep the message small
+    assert build(measured: [measured(120)]).trips == %{"A" => ["Second", 166, 286]}
+    # we did not see enough trains to know
+    assert build(measured: [measured(nil)]).trips == %{"A" => ["Second", 166, nil]}
+  end
+
+  test "a line is only slow or normal when we measured it" do
+    # trains are coming in all of these
+    trips = [trip("1", [{"A", 60}])]
+    assert build(trips: trips, delays: [slow(14)]).lines == %{"1" => :slow}
+    assert build(trips: trips, measured: [measured(30)]).lines == %{"1" => :normal}
+    # half is enough, less is not
+    nothing = measured(nil)
+    assert build(trips: trips, measured: [measured(30), nothing]).lines == %{"1" => :normal}
+    some = [measured(30), nothing, nothing]
+    assert build(trips: trips, measured: some).lines == %{"1" => :running}
+    # no service wins over slow, and without trains it is still no data
+    alerts = [alert(:no_service, "1")]
+    both = [slow(14), no_service()]
+    assert build(trips: trips, delays: both, alerts: alerts).lines == %{"1" => :no_service}
+    assert build(measured: [measured(30)]).lines == %{"1" => :no_data}
+  end
+
+  test "how slow a line is has two decimals" do
+    assert build(slowness: %{"1" => 1.23456, "2" => 1}).slowness == %{"1" => 1.23, "2" => 1.0}
   end
 end

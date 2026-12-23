@@ -102,11 +102,16 @@ defmodule SlowrontoWeb.LiveChannelTest do
   end
 
   test "arrivals are sent as seconds from now", %{now: now} do
-    # one platform with two trains, and a line that is running
+    # one platform with two trains, and a line that is slow
+    delay = %{kind: :slow, line: "1", from: "First", to: "Second", slowness: 2.4, minutes: 14}
+
     board = %{
       arrivals: %{"A" => [now + 60, now + 240]},
       gaps: %{"A" => 151},
-      lines: %{"1" => :running}
+      lines: %{"1" => :slow},
+      delays: [delay],
+      slowness: %{"1" => 1.2},
+      trips: %{"A" => ["Second", 600, 1440]}
     }
 
     # it was worked out a while ago, which must not matter
@@ -116,11 +121,12 @@ defmodule SlowrontoWeb.LiveChannelTest do
     everything = LiveData.everything(now + 10)
     assert everything.arrivals == %{"A" => [50, 230]}
     assert everything.gaps == %{"A" => 151}
-    assert everything.lines == %{"1" => :running}
+    # the rest is sent as it is
+    for part <- [:lines, :delays, :slowness, :trips], do: assert(everything[part] == board[part])
 
     # open browsers get only this part and the ages
     keys = LiveData.changed(:subway_now, now) |> Map.keys() |> Enum.sort()
-    assert keys == [:ages, :arrivals, :gaps, :lines, :old_after]
+    assert keys == ~w(ages arrivals delays gaps lines old_after slowness trips)a
   end
 
   test "only alerts that are active now are sent", %{now: now} do
@@ -151,13 +157,50 @@ defmodule SlowrontoWeb.LiveChannelTest do
     {:ok, trips, made_at} = Decoder.decode(:trips, recorded("subway_trips"), 0)
     platforms = for trip <- trips, stop <- trip.stops, uniq: true, do: stop.stop_id
     times = Map.new(platforms, &{{"1", &1, "next"}, %{gap_seconds: 151.0}})
-    info = %{trips: trips, trips_live?: true, alerts: [], lines: ~w(1 2 4 5 6), times: times}
+
+    # the worst case for the delays: a trip for every platform to the station with the longest name,
+    # and a slow part for every five of them
+    names = Map.new(platforms, &{&1, "Vaughan Metropolitan Centre"})
+
+    measured =
+      for platform <- platforms do
+        direction = %{line: "1", platforms: {platform, platform}}
+        %{direction: direction, from: 0, to: 1, normal: 600.5, extra: 612.3, long?: true}
+      end
+
+    delays =
+      for {part, number} <- measured |> Enum.take_every(5) |> Enum.with_index(),
+          # another line each time, or they would count as the same part
+          do: %{
+            kind: :slow,
+            direction: %{part.direction | line: "#{number}"},
+            from: 0,
+            to: 1,
+            slowness: 2.345,
+            extra: 700
+          }
+
+    info = %{
+      trips: trips,
+      trips_live?: true,
+      alerts: [],
+      lines: ~w(1 2 4 5 6),
+      times: times,
+      names: names,
+      measured: measured,
+      delays: delays,
+      slowness: Map.new(~w(1 2 4 5 6), &{&1, 1.234})
+    }
+
     Store.put_data(:subway_now, Board.build(info, made_at), now)
 
     # turn it into the text that goes over the network
     message = Jason.encode!(LiveData.everything(now))
-    # it really has the buses in it
-    assert length(LiveData.everything(now).vehicles) > 1000
+    # it really has the buses, the trips and the delays in it
+    everything = LiveData.everything(now)
+    assert length(everything.vehicles) > 1000
+    assert map_size(everything.trips) > 130
+    assert length(everything.delays) > 25
     # and it is under 50 KB
     assert byte_size(message) < 50_000
   end

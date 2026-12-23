@@ -1,7 +1,7 @@
 # Code Created by: Zaki Amin Ahmad
 # December 23, 2026
 # board.ex
-# Works out the next trains, the normal gaps and how each line is doing, without touching anything live
+# Puts the next trains, the delays and how each line is doing in one small answer, without touching anything live
 
 defmodule Slowronto.Subway.Board do
   # a train this many seconds late may still be at the platform
@@ -12,11 +12,13 @@ defmodule Slowronto.Subway.Board do
   @trains 3
 
   # what we have before anything is known
-  def empty, do: %{arrivals: %{}, gaps: %{}, lines: %{}}
+  def empty, do: %{arrivals: %{}, gaps: %{}, lines: %{}, delays: [], slowness: %{}, trips: %{}}
 
   # puts it all together, info has these parts:
   # trips and alerts from the feeds, trips_live? is false when the trips are too old
   # lines is every line in the schedule, times is what is normal this hour
+  # names has the station for each platform
+  # measured comes from trips.ex, delays and slowness come from delays.ex
   def build(info, now) do
     # old predictions are worse than none
     trips = if info.trips_live?, do: info.trips, else: []
@@ -30,9 +32,48 @@ defmodule Slowronto.Subway.Board do
           {from, round(normal.gap_seconds)}
         end),
       # one word for how each line is doing
-      lines: Map.new(info.lines, &{&1, state(&1, trips, info, now)})
+      lines: Map.new(info.lines, &{&1, state(&1, trips, info, now)}),
+      # the slow parts and the parts with no trains, the most important one first
+      delays: delays(info),
+      # how slow each line is as a whole, from 1 to 5
+      slowness: Map.new(info.slowness, fn {line, slowness} -> {line, short(slowness)} end),
+      # how long a short trip from each platform takes
+      trips: Map.new(info.measured, &trip(&1, info.names))
     }
   end
+
+  # every delay with station names, ready for the map and the words
+  defp delays(info) do
+    info.delays
+    # no trains is worse than slow, and more lost time is worse than less
+    |> Enum.sort_by(&{&1.kind == :slow, -&1.extra})
+    |> Enum.map(fn delay ->
+      %{
+        kind: delay.kind,
+        line: delay.direction.line,
+        from: name(delay, :from, info.names),
+        to: name(delay, :to, info.names),
+        slowness: short(delay.slowness),
+        # nobody knows how long a ride takes when there are no trains
+        minutes: if(delay.kind == :slow, do: round(delay.extra / 60))
+      }
+    end)
+    # the same part in both directions is said once, for the worse one
+    |> Enum.uniq_by(&{&1.line, &1.kind, Enum.sort([&1.from, &1.to])})
+  end
+
+  # a short trip as {platform, [where it goes, normal seconds, seconds right now or nil]}
+  # a list is smaller than a map, and there is one for each platform
+  defp trip(trip, names) do
+    now = if trip.extra, do: round(trip.normal + trip.extra)
+    {elem(trip.direction.platforms, trip.from), [name(trip, :to, names), round(trip.normal), now]}
+  end
+
+  # the station at one end of a delay or a trip
+  defp name(part, side, names), do: names[elem(part.direction.platforms, Map.fetch!(part, side))]
+
+  # two decimals are enough for drawing
+  defp short(number), do: Float.round(number / 1, 2)
 
   # a map from platform to the times of its next trains
   defp arrivals(trips, now) do
@@ -62,7 +103,7 @@ defmodule Slowronto.Subway.Board do
     |> Enum.take(@trains)
   end
 
-  # these four never get mixed up, being slow will be added when we can measure it
+  # these never get mixed up
   defp state(line, trips, info, now) do
     # true if any train on this line is still coming
     trains? =
@@ -78,10 +119,20 @@ defmodule Slowronto.Subway.Board do
       not planned? and not trains? -> :closed
       # an alert says there is no service
       stopped? -> :no_service
-      # trains are coming
-      trains? -> :running
       # there should be trains but we cannot see any
-      true -> :no_data
+      not trains? -> :no_data
+      # trains are coming and part of the line is slow
+      Enum.any?(info.delays, &(&1.direction.line == line)) -> :slow
+      # trains are coming and we know that they are fine
+      measured?(line, info.measured) -> :normal
+      # trains are coming but we did not see enough of them yet
+      true -> :running
     end
+  end
+
+  # true if we could measure at least half of the trips that can show a delay
+  defp measured?(line, measured) do
+    trips = Enum.filter(measured, &(&1.direction.line == line and &1.long?))
+    trips != [] and Enum.count(trips, & &1.extra) * 2 >= length(trips)
   end
 end
