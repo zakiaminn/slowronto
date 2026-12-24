@@ -7,16 +7,16 @@ What Slowronto is, how to run it, and how to put it on a server -->
 
 A live map of Toronto where distance is travel time. When a subway line slows down, the city swells around the delay and the name stretches too.
 
-<img src="docs/demo.jpg" alt="The map on a phone. The city swells around Line 1 between Eglinton and Union, with a label that says 39 min slower and a note that the delay is made up." width="260">
+<img src="docs/laptop.jpg" alt="The map on a laptop. The city swells around Line 1 between Eglinton and Union, with a label that says 39 min slower and a note that the delay is made up." width="620"> <img src="docs/demo.jpg" alt="The same map on a phone." width="179">
 
-This picture is the demo at `/?demo=line1`. The real map shows live buses, streetcars, alerts and the next trains at each station. It also measures how much slower than normal each part of the subway is, and swells the city when a trip takes at least 10 minutes longer.
+These pictures are the demo at `/?demo=line1`. The real map shows live buses, streetcars, alerts and the next trains at each station. It also measures how much slower than normal each part of the subway is, and swells the city when a trip takes at least 10 minutes longer.
 
 ## How it works
 
 - **Server:** Elixir and Phoenix, in `server/`. One process asks each TTC feed for news every 30 seconds and sends it to every open browser. Browsers never talk to the TTC.
 - **Schedule:** checked once a day and kept in SQLite. A new one is swapped in while the site keeps running.
 - **Delays:** the feed never says that a train is late, so the server follows each train from platform to platform. It compares a short trip, wait included, with the schedule for that hour. The code is in `server/lib/slowronto/subway/`.
-- **Map:** TypeScript and canvas, in `server/assets/`. The math that swells the city is in `js/warp.ts`.
+- **Map:** TypeScript and canvas, in `server/assets/`. The math that swells the city is in `js/warp.ts`, and `js/wordmark.ts` does the same to the name. The streets are the ones with a bus or streetcar route, taken from the TTC schedule.
 
 ## Run it with Docker
 
@@ -62,7 +62,7 @@ This runs every check, and the tests never use the real feeds:
 mix precommit
 ```
 
-`tools/` has the Python scripts that record the feeds, check how good they are, and make the shape of the city. They need the packages in `tools/requirements.txt`. This one plays a recording through the real delay code and lists every slow part it finds next to the alerts from that time. Run it in `server/` after the schedule is imported:
+`tools/` has the Python scripts that record the feeds, check how good they are, and make the city outline and the streets. They need the packages in `tools/requirements.txt`. This one plays a recording through the real delay code and lists every slow part it finds next to the alerts from that time. Run it in `server/` after the schedule is imported:
 
 ```bash
 mix run --no-start ../tools/replay_subway.exs ../recordings/<folder>
@@ -79,6 +79,8 @@ mix run --no-start ../tools/replay_subway.exs ../recordings/<folder>
 Slowronto is not affiliated with the TTC.
 
 Contains information licensed under the Open Government Licence – Toronto.
+
+The letters are [National Park](https://nationalparktypeface.com), under the [SIL Open Font License](server/priv/static/fonts/OFL.txt).
 
 ## Licence
 

@@ -1,10 +1,19 @@
 <!-- Code Created by: Zaki Amin Ahmad
-December 23, 2026
+December 24, 2026
 favicon.svg
-The icon on the browser tab: the o from the name, stretched like the map -->
+The icon on the browser tab: an o that swells and pushes the ones beside it away, like the name -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <!-- the lake at night -->
-  <rect width="32" height="32" rx="7" fill="#0a1f29" />
-  <!-- the wide o -->
-  <rect x="5" y="9" width="22" height="14" rx="7" fill="none" stroke="#f3f6f0" stroke-width="4" />
+  <!-- keeps everything inside the round corners -->
+  <clipPath id="corners"><rect width="32" height="32" rx="7" /></clipPath>
+  <g clip-path="url(#corners)">
+    <!-- the city at night -->
+    <rect width="32" height="32" fill="#143447" />
+    <g fill="none" stroke="#f6f3ea">
+      <!-- the small ones beside it, half out of the picture -->
+      <ellipse cx="0.5" cy="16" rx="3.6" ry="4.6" stroke-width="2.6" opacity="0.6" />
+      <ellipse cx="31.5" cy="16" rx="3.6" ry="4.6" stroke-width="2.6" opacity="0.6" />
+      <!-- the big one -->
+      <ellipse cx="16" cy="16" rx="7.6" ry="9.2" stroke-width="4.4" />
+    </g>
+  </g>
 </svg>
