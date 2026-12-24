@@ -79,3 +79,7 @@ mix run --no-start ../tools/replay_subway.exs ../recordings/<folder>
 Slowronto is not affiliated with the TTC.
 
 Contains information licensed under the Open Government Licence – Toronto.
+
+## Licence
+
+The code is under the [MIT licence](LICENSE), so you can use it as long as you keep the copyright notice. The transit and map data is not part of that. It comes from the TTC and the City of Toronto under the licence named above.
