@@ -1,7 +1,7 @@
 /* Code Created by: Zaki Amin Ahmad
  * December 23, 2026
  * city.test.ts
- * Checks the station map, the demo delay and the stretching name
+ * Checks the station map, the streets, the demo delay and the stretching name
  */
 
 import assert from "node:assert/strict"
@@ -9,9 +9,11 @@ import { test } from "node:test"
 import { piecesBetween, toGrid, toTracks, trackSlowness, vehicleToGrid } from "../js/city_map.ts"
 import { CITY, LAKE } from "../js/city_outline.ts"
 import { demoFrom } from "../js/demo.ts"
+import { hump } from "../js/glyph.ts"
 import type { Delay } from "../js/live_data.ts"
+import { STREETS } from "../js/streets.ts"
 import { COLUMNS, moved, ROWS, Warp } from "../js/warp.ts"
-import { wordmark } from "../js/wordmark.ts"
+import { extraFor, layoutName } from "../js/wordmark.ts"
 import { sayDelay } from "../js/words.ts"
 import { map } from "./random_delays.ts"
 
@@ -80,15 +82,45 @@ test("the demo uses real stations and a plain sentence", () => {
   for (const search of ["", "?demo=", "?demo=line9", "?demo=toString"]) assert.equal(demoFrom(search), null)
 })
 
-test("the name stretches from 1 o to 9", () => {
+test("the name gets up to 6 more o's", () => {
   // normal, faster than normal, a bit slow, twice as slow and much worse
-  assert.deepEqual([1, 0.5, 1.25, 2, 5].map(wordmark), [
-    "Slowronto",
-    "Slowronto",
-    "Slooowronto",
-    "Slooooooooowronto",
-    "Slooooooooowronto",
-  ])
+  assert.deepEqual([1, 0.5, 1.25, 2, 5].map(extraFor), [0, 0, 2, 6, 6])
+})
+
+test("the name keeps its width while the o's push the other letters aside", () => {
+  // every letter is as wide as it is high here
+  const name = (extra: number) => layoutName(extra, 900, () => 1)
+  // no delay, and all letters are the same
+  assert.equal(name(0).map(({ text }) => text).join(""), "Slowronto")
+  assert.ok(name(0).every(({ size, heat }) => size === 100 && heat === 0))
+  // any number works, because a new o grows slowly
+  for (const extra of [0.3, 1, 2.5, 6]) {
+    const letters = name(extra)
+    const last = letters[letters.length - 1]
+    assert.ok(Math.abs(last.x + last.size - 900) < 1e-6)
+    // the letters touch and never overlap
+    for (const [i, letter] of letters.entries()) if (i > 0) assert.ok(Math.abs(letter.x - letters[i - 1].x - letters[i - 1].size) < 1e-6)
+  }
+  // the o in the middle is the biggest and the hottest, and both sides look the same
+  const worst = name(6)
+  assert.equal(worst.map(({ text }) => text).join(""), "Slooooooowronto")
+  assert.equal(Math.max(...worst.map(({ size }) => size)), worst[5].size)
+  assert.equal(Math.max(...worst.map(({ heat }) => heat)), worst[5].heat)
+  assert.ok(Math.abs(worst[3].size - worst[7].size) < 1e-6)
+})
+
+test("every street is near the city and has no repeated corners", () => {
+  for (const [north, east, ...steps] of STREETS) {
+    assert.ok(north > 5700 && north < 8700 && east > 3500 && east < 9100)
+    for (let i = 0; i < steps.length; i += 2) assert.ok(steps[i] !== 0 || steps[i + 1] !== 0)
+  }
+})
+
+test("a slower line gets a higher hump, up to a limit", () => {
+  // the height is the second number of the top
+  const top = (slowness: number) => Number(hump(slowness).split(" ")[4])
+  assert.ok(top(1.2) > top(2) && top(2) > top(3))
+  assert.equal(top(3), top(5))
 })
 
 test("a live delay swells the city where it is, and nowhere when there is none", () => {

@@ -8,7 +8,7 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import { addUpdate, ageNow, delaysNow, nothingYet, sayAge, sayFeed, vehiclesNow, worstLine } from "../js/live_data.ts"
 import type { Delay, Subway } from "../js/live_data.ts"
-import { wordmark } from "../js/wordmark.ts"
+import { extraFor } from "../js/wordmark.ts"
 
 // ages like the server sends them
 const ages = { subway_trips: 10, subway_alerts: 5, surface_vehicles: null }
@@ -116,8 +116,8 @@ test("the name stretches for how slow the whole line is", () => {
   const slow: Delay = { kind: "slow", line: "1", from: "Union", to: "Bloor-Yonge", slowness: 2.4, minutes: 14 }
   const name = (slowness: number) => {
     const update = { ages, old_after: 120, subway: subway({ delays: [slow], slowness: { "1": slowness } }) }
-    return wordmark(worstLine(addUpdate(nothingYet(), update, 0), 0))
+    return extraFor(worstLine(addUpdate(nothingYet(), update, 0), 0))
   }
   // 14 minutes on a line of 70, half as long again, and twice as long
-  assert.deepEqual([1.2, 1.5, 2].map(name), ["Slooowronto", "Slooooowronto", "Slooooooooowronto"])
+  assert.deepEqual([1.2, 1.5, 2].map(name), [1, 3, 6])
 })

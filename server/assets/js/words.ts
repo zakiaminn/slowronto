@@ -6,6 +6,7 @@
 
 import type { CityMap } from "./city_map.ts"
 import { lineEnds } from "./city_map.ts"
+import type { Look } from "./glyph.ts"
 import type { Delay, LiveData, Trip } from "./live_data.ts"
 import { ageNow, arrivalsNow, delaysNow, isClosed, isLive, sayAge, vehiclesNow } from "./live_data.ts"
 
@@ -23,8 +24,15 @@ export interface Direction {
 
 // one line in the list
 export interface LineRow {
+  // the line, like "1"
+  line: string
   // the line and its two ends
   title: string
+  // how it is doing in one or two words, for the strip under the map
+  short: string
+  // the drawing next to it, and how high its hump is
+  look: Look
+  slowness: number
   // how it is doing in one or two short sentences
   state: string
   // the words of its alerts
@@ -159,11 +167,38 @@ export function sayLines(map: CityMap, data: LiveData, demo: Delay[] | null, now
     const said = here.filter((delay, i) => !here.slice(0, i).some((other) => isWayBack(delay, other)))
     const wrong = said.map(sayDelay).join(" ")
     // a demo has its own made-up states and no real alerts
-    if (demo) return { title, state: wrong || "On schedule.", alerts: [] }
+    if (demo) {
+      const [short, look] = here.length > 0 ? sayShort(here) : (["Normal", "fine"] as const)
+      return { line, title, short, look, slowness: worst(here), state: wrong || "On schedule.", alerts: [] }
+    }
     // the real alerts for this line
     const alerts = data.alerts.filter((alert) => alert.lines.includes(line)).map((alert) => alert.text)
-    return { title, state: wrong || sayState(data, line, now), alerts }
+    const [short, look] = here.length > 0 ? sayShort(here) : shortState(data, line, now)
+    return { line, title, short, look, slowness: worst(here), state: wrong || sayState(data, line, now), alerts }
   })
+}
+
+// how slow the slowest part is, 1 when there is none
+const worst = (delays: Delay[]) => Math.max(1, ...delays.map(({ slowness }) => slowness))
+
+// says the worst thing on a line in one or two words
+function sayShort(delays: Delay[]): [short: string, look: Look] {
+  if (delays.some(({ kind }) => kind === "no_service")) return ["No service", "stopped"]
+  return [`+${Math.max(...delays.map(({ minutes }) => minutes ?? 0))} min`, "slow"]
+}
+
+// says how a line without a delay is doing in one or two words, sayState has the long version
+function shortState(data: LiveData, line: string, now: number): [short: string, look: Look] {
+  const state = data.lines[line]
+  if (isClosed(data, line, now)) return ["Closed", "unknown"]
+  if (state === "no_service" && isLive(data, "subway_alerts", now)) return ["No service", "stopped"]
+  // an alert about delays that we did not see ourselves
+  const warned = data.alerts.some(({ effect, lines }) => effect === "significant_delays" && lines.includes(line))
+  if (warned && isLive(data, "subway_alerts", now)) return ["See alert", "unknown"]
+  if (!isLive(data, "subway_trips", now)) return ["No data", "unknown"]
+  if (state === "normal") return ["Normal", "fine"]
+  if (state === "running" || state === "slow") return ["Measuring", "unknown"]
+  return ["No data", "unknown"]
 }
 
 // says how a line without a delay is doing, and never says all is well when we do not know

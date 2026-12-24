@@ -216,6 +216,19 @@ test("the list says how every line is doing and never mixes up the reasons", () 
   assert.equal(sayLines(map, known(), null, NOW)[1].title, "Line 2, Kennedy to Kipling")
 })
 
+test("the strip says how every line is doing in one or two words", () => {
+  const short = (data: LiveData, now = NOW) => sayLines(map, data, null, now).map(({ short, look }) => `${short}, ${look}`)
+  assert.deepEqual(short(known()), ["Normal, fine", "Normal, fine", "Measuring, unknown", "No data, unknown", "Closed, unknown"])
+  // the worst part of a line counts, and no trains is worse than slow
+  const both = known({ delays: [NONE, SLOW, { ...SLOW, from: "Finch", to: "Sheppard-Yonge", minutes: 11 }, { ...SLOW, line: "2" }] })
+  assert.deepEqual(short(both).slice(0, 2), ["+14 min, slow", "No service, stopped"])
+  // an alert about delays that we did not see ourselves is not normal
+  const alert = { id: "a", effect: "significant_delays", text: "Delays", lines: ["1"] }
+  assert.equal(short(known({ alerts: [alert] }))[0], "See alert, unknown")
+  // old news never says normal
+  assert.deepEqual(short(known(), NOW + 300_000).slice(0, 2), ["No data, unknown", "No data, unknown"])
+})
+
 test("alerts go with their line, and the others are not lost", () => {
   const alert = (id: string, lines: string[]) => ({ id, effect: "other", text: `alert ${id}`, lines })
   const data = known({ alerts: [alert("a", ["5"]), alert("b", ["1", "2"]), alert("c", []), alert("d", ["501"])] })

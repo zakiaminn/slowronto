@@ -37,6 +37,15 @@ The outside of every page: the title, the styles and the browser code --%>
     <link rel="icon" sizes="32x32" href="/favicon.ico" />
     <link rel="icon" type="image/svg+xml" href={~p"/images/favicon.svg"} />
     <link rel="apple-touch-icon" href={~p"/images/apple-touch-icon.png"} />
+    <%!-- our letters, asked for early so the name does not change while people look at it --%>
+    <link
+      rel="preload"
+      as="font"
+      type="font/woff2"
+      href={~p"/fonts/national-park-bold.woff2"}
+      crossorigin
+    />
+    <link rel="stylesheet" href={~p"/fonts/national-park.css"} />
     <%!-- our styles --%>
     <link rel="stylesheet" href={~p"/assets/css/app.css"} />
     <%!-- our browser code, it runs after the page loads --%>
