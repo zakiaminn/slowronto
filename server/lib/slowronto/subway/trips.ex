@@ -70,6 +70,8 @@ defmodule Slowronto.Subway.Trips do
         runs = runs(direction, trains, now),
         # a train that others passed is parked, it must not count
         parked = parked(runs),
+        # the time a train waited to start its run is not part of a ride
+        runs = Enum.map(runs, &%{&1 | stops: under_way(&1.stops)}),
         moving = Enum.reject(runs, &(&1.train in parked)),
         from <- 0..(direction.last - 1),
         into: %{} do
@@ -180,6 +182,12 @@ defmodule Slowronto.Subway.Trips do
     # trains sit at both ends of a line for a while, so those times mean nothing
     |> Enum.reject(fn {place, _time} -> place in [0, last] end)
   end
+
+  # a run that starts in the middle of the line starts with a train that waited there
+  # the first ones in the morning do that for 20 minutes at places like Greenwood and Eglinton
+  # the first platform of a line is already gone here, so a run from there starts at place 1
+  defp under_way([{place, _time} | rest]) when place > 1, do: rest
+  defp under_way(stops), do: stops
 
   # trains stay in order on a track, so one that others passed is not in service
   defp parked(runs) do

@@ -140,6 +140,33 @@ defmodule Slowronto.Subway.DelaysTest do
     assert Delays.find(directions, trips, []) == []
   end
 
+  test "a train that waits in the middle of the line for the subway to open is not a delay" do
+    directions = MadeUpLine.directions()
+    # it is at P4 for 20 minutes, and then it goes one platform further every 2 minutes
+    history =
+      for minute <- 0..33, reduce: History.new() do
+        history ->
+          now = MadeUpLine.at(minute)
+
+          times =
+            for place <- 4..11, do: {place, MadeUpLine.at(min(minute, 20) + (place - 4) * 2)}
+
+          stops = for {place, time} <- times, time >= now, do: %{stop_id: "P#{place}", time: time}
+          train = %{line: "1", vehicle_id: "7", trip_id: "first", stops: stops}
+          history = History.add(history, directions, [train], now)
+          # not while it waits, not on the way and not after it
+          assert Delays.find(directions, History.trips(history, directions), []) == []
+          history
+      end
+
+    # its ride was still measured, from the platform after that
+    extras =
+      for %{extra: extra} when extra != nil <- History.trips(history, directions), do: extra
+
+    assert extras != []
+    assert Enum.all?(extras, &(abs(&1) < 60))
+  end
+
   test "times from weeks ago never turn into a delay" do
     # Line 6 really sent these, the feed reader throws them out but this has to be safe too
     ancient = fn trips, _minute ->
