@@ -48,8 +48,8 @@ export class StationPanel {
     document.addEventListener("keydown", (event) => {
       if (event.key === "Escape" && this.open) this.close()
     })
-    // make room again when the phone is turned
-    this.narrow.addEventListener("change", () => this.makeRoom())
+    // make room each time the box opens, closes or changes size
+    new ResizeObserver(() => this.makeRoom()).observe(this.panel)
     // the list works now
     this.picker.disabled = false
   }
@@ -91,13 +91,16 @@ export class StationPanel {
     this.view.select(station)
     // the arrivals come with the next tick, so do one now
     this.tick()
-    this.makeRoom()
   }
 
-  // on phones the box covers the bottom of the map, so the map moves up
+  // the map moves away from the box, up on phones and to the left on wide screens
   private makeRoom(): void {
-    // a bit more than the box, so the names under the tracks fit too
-    this.view.setCovered(this.open && this.narrow.matches ? this.panel.offsetHeight + 24 : 0)
+    const { offsetHeight, offsetWidth } = this.panel
+    if (!this.open) this.view.setCovered(0, 0)
+    // the box already covers the lines, so only the rest of it takes more room
+    else if (this.narrow.matches) this.view.setCovered(offsetHeight - part("strip").offsetHeight, 0)
+    // and some space around it
+    else this.view.setCovered(0, offsetWidth + 24)
   }
 
   // shows newer data

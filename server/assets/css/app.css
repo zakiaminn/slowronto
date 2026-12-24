@@ -1,23 +1,36 @@
 /* Code Created by: Zaki Amin Ahmad
- * December 23, 2026
+ * December 24, 2026
  * app.css
- * The styles for the site, the map colours are in map_view.ts
+ * The styles for the page, the map has its colours in look.ts
  */
 
-/* the colours, named after what they are */
+/* the colours, the same ones as in look.ts */
 :root {
   /* tells the browser to use dark scrollbars and lists */
   color-scheme: dark;
   /* the lake at night */
-  --lake: #0a1f29;
+  --lake: #061523;
   /* land outside the city */
-  --land: #12303a;
-  /* easy to read on both */
-  --text: #f3f6f0;
+  --land: #0b2031;
+  /* the city */
+  --city: #143447;
+  /* easy to read on all of them */
+  --text: #f6f3ea;
   /* quieter words */
-  --quiet: #b4cbc6;
+  --quiet: #a9c4d0;
   /* the edge of buttons and boxes */
-  --edge: #558590;
+  --edge: #3d6a80;
+  /* only ever for slow */
+  --hot: #ff5c7c;
+  /* our letters, and what to use until they are here */
+  --letters: "National Park", system-ui, sans-serif;
+}
+
+/* going to a line moves there smoothly, unless the person asked for less motion */
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
 }
 
 /* the whole page */
@@ -27,8 +40,8 @@ body {
   /* the same dark as the lake, so the map runs into the details */
   background: var(--lake);
   color: var(--text);
-  /* round letters where the device has them, they suit a name full of o's */
-  font-family: ui-rounded, system-ui, sans-serif;
+  font-family: var(--letters);
+  font-size: 1.0625rem;
   line-height: 1.5;
 }
 
@@ -36,7 +49,7 @@ body {
 #screen {
   position: relative;
   height: 100svh;
-  min-height: 480px;
+  min-height: 520px;
   overflow: hidden;
   background: var(--land);
 }
@@ -52,40 +65,59 @@ body {
 #title {
   position: absolute;
   inset: 0 0 auto;
-  padding: 20px 20px 0;
+  padding: 14px 20px 0;
   /* let taps go through to the map */
   pointer-events: none;
 }
 
-/* the name, small enough that 9 o's still fit on a phone */
+/* the drawing of the name is in here */
 h1 {
   margin: 0;
-  font-size: clamp(1.9rem, 9vw, 4.25rem);
-  font-weight: 800;
-  line-height: 1.1;
-  letter-spacing: -0.02em;
-  white-space: nowrap;
+  line-height: 0;
+}
+
+/* as wide as it may get, the height decides how big the calm name is */
+#name {
+  width: min(100%, 620px);
+  /* smaller on a phone that is turned on its side */
+  height: clamp(58px, min(15vw, 14svh), 92px);
 }
 
 /* the sentence under the name */
 #headline {
-  max-width: 34ch;
-  margin: 6px 0 0;
-  font-size: clamp(1.05rem, 2.2vw, 1.35rem);
-  line-height: 1.35;
-  /* both lines about as long, so no word is left alone */
+  max-width: 30ch;
+  margin: 2px 0 0;
+  font-size: clamp(1.15rem, 2.2vw, 1.5rem);
+  line-height: 1.3;
+  /* all lines about as long, so no word is left alone */
   text-wrap: balance;
+}
+
+/* how to read the map, quieter than the news */
+#idea {
+  margin: 6px 0 0;
+  color: var(--quiet);
+  line-height: 1.3;
+}
+
+/* on very small screens the map needs the room more */
+@media (max-height: 640px) {
+  #idea {
+    display: none;
+  }
 }
 
 /* the note that a delay is made up, dark on light so nobody misses it */
 #made-up {
   width: fit-content;
-  margin: 8px 0 0;
+  margin: 4px 0 8px;
   padding: 4px 10px;
   border-radius: 6px;
   background: var(--text);
   color: var(--lake);
-  font-weight: 600;
+  /* small enough for one line on a phone */
+  font-size: 0.9375rem;
+  font-weight: 700;
 }
 
 /* hidden has to win over the style above */
@@ -99,18 +131,115 @@ h1 {
   pointer-events: auto;
 }
 
-/* the buttons at the bottom of the map */
+/* the lines and the buttons at the bottom of the map */
 #controls {
   position: absolute;
   inset: auto 12px 12px;
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
-/* the list, the button and the link look the same */
+/* all lines next to each other in one box, the full width on phones */
+#strip {
+  box-sizing: border-box;
+  flex: 1 0 100%;
+  display: flex;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  background: var(--lake);
+  list-style: none;
+}
+
+/* the lines are not there until the map is */
+#strip:empty {
+  visibility: hidden;
+  min-height: 74px;
+}
+
+/* every line gets the same room, with a thin line between them */
+#strip li {
+  flex: 1;
+  min-width: 0;
+}
+
+#strip li + li {
+  border-left: 1px solid var(--city);
+}
+
+/* the whole cell is a link to the line in the list */
+#strip a {
+  display: grid;
+  justify-items: center;
+  gap: 1px;
+  padding: 8px 2px 7px;
+  color: var(--text);
+  font-size: 0.8125rem;
+  line-height: 1.3;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+/* the name of the line */
+#strip .name {
+  font-weight: 700;
+}
+
+/* a line that is fine needs less attention */
+#strip .short {
+  color: var(--quiet);
+}
+
+/* and one with a problem needs more */
+#strip .slow .short,
+#strip .stopped .short {
+  color: var(--text);
+  font-weight: 700;
+}
+
+/* show which one the mouse is on */
+#strip a:hover {
+  background: var(--city);
+}
+
+/* the ring has to stay inside the box */
+#strip a:focus-visible {
+  outline-offset: -4px;
+  border-radius: 9px;
+}
+
+/* the small drawing of a line, see glyph.ts */
+.glyph {
+  width: 56px;
+  max-width: 100%;
+  height: 20px;
+  fill: none;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.glyph .calm {
+  stroke: var(--text);
+}
+
+.glyph .hot {
+  stroke: var(--hot);
+  stroke-width: 4;
+}
+
+/* dots mean that we do not know */
+.glyph .faint {
+  stroke: var(--quiet);
+  stroke-dasharray: 0.1 6.4;
+}
+
+/* the list and the buttons look the same */
 #controls select,
 #controls button,
-#controls a,
 #panel-close {
   box-sizing: border-box;
   /* big enough for a thumb */
@@ -121,33 +250,40 @@ h1 {
   background: var(--lake);
   color: var(--text);
   /* 16 pixels keeps iPhones from zooming in on the list */
-  font: 600 1rem/42px ui-rounded, system-ui, sans-serif;
-  text-decoration: none;
+  font: 700 1rem/42px var(--letters);
   white-space: nowrap;
+  cursor: pointer;
+}
+
+/* show which one the mouse is on */
+#controls select:enabled:hover,
+#controls button:enabled:hover,
+#panel-close:hover {
+  background: var(--city);
 }
 
 /* the list takes the space that is left, and may get small on tiny phones */
 #controls select {
   flex: 1;
   min-width: 0;
-  max-width: 260px;
 }
 
 /* these do nothing until the map is ready */
 #controls :disabled {
   color: var(--quiet);
+  cursor: default;
 }
 
 /* says the picture is being saved, right above the buttons */
 #share-result {
   position: absolute;
-  bottom: 56px;
+  bottom: calc(100% + 8px);
   margin: 0;
   padding: 4px 10px;
   border-radius: 6px;
   background: var(--text);
   color: var(--lake);
-  font-weight: 600;
+  font-weight: 700;
 }
 
 /* nothing to say means nothing to see */
@@ -155,15 +291,18 @@ h1 {
   display: none;
 }
 
-/* the next trains at one station, above the buttons */
+/* the next trains at one station, it covers the lines but not the list and the button */
 #panel {
   position: absolute;
-  inset: auto 12px 68px;
+  inset: auto 12px 64px;
   box-sizing: border-box;
   /* big stations scroll inside the box so the map stays in view */
-  max-height: 46svh;
+  max-height: 44svh;
   overflow-y: auto;
-  padding: 12px 14px 14px;
+  /* a thin scrollbar in our colours */
+  scrollbar-width: thin;
+  scrollbar-color: var(--edge) transparent;
+  padding: 12px 16px 16px;
   border: 1px solid var(--edge);
   border-radius: 14px;
   background: var(--lake);
@@ -178,7 +317,7 @@ h1 {
 #panel h2 {
   margin: 0;
   padding-right: 84px;
-  font-size: 1.35rem;
+  font-size: 1.5rem;
   line-height: 44px;
 }
 
@@ -202,9 +341,14 @@ h1 {
   list-style: none;
 }
 
-/* some room between the blocks */
+/* some room between the directions, and a line so they do not run together */
 #panel-trains li {
-  margin-top: 10px;
+  margin-top: 12px;
+}
+
+#panel-trains li + li {
+  padding-top: 12px;
+  border-top: 1px solid var(--city);
 }
 
 /* the words inside the blocks sit close together */
@@ -216,75 +360,176 @@ h1 {
 /* where the trains go, or the name of the line */
 h3 {
   margin: 0;
-  font-size: 1rem;
-  font-weight: 600;
+  font-size: 1.0625rem;
+  font-weight: 700;
+}
+
+/* the direction is quieter than the minutes */
+#panel-trains h3 {
+  color: var(--quiet);
+  font-weight: 400;
 }
 
 /* the next trains are what people came for, numbers keep the same width while they count down */
 #panel-trains .trains {
-  font-size: 1.35rem;
+  font-size: 1.6rem;
   font-weight: 700;
-  line-height: 1.3;
+  line-height: 1.25;
   font-variant-numeric: tabular-nums;
 }
 
 /* how often trains come is quieter */
 #panel-trains .often {
   color: var(--quiet);
+  line-height: 1.4;
 }
 
-/* on wide screens the box sits in the top corner, away from the tracks and the name */
+/* on wide screens everything at the bottom fits in one row */
 /* the number is one more than in station_panel.ts */
 @media (min-width: 1040px) {
+  #title {
+    padding: 22px 32px 0;
+  }
+
+  #controls {
+    inset: auto 24px 24px;
+    align-items: end;
+    gap: 12px;
+  }
+
+  /* the lines get as much room as they need */
+  #strip {
+    flex: none;
+    width: 520px;
+  }
+
+  #strip a {
+    padding: 10px 2px 9px;
+    font-size: 0.9375rem;
+  }
+
+  #controls select {
+    flex: none;
+    width: 220px;
+  }
+
+  /* the box sits in the top corner, away from the tracks and the name */
   #panel {
-    inset: 12px 12px auto auto;
-    width: 360px;
+    inset: 24px 24px auto auto;
+    width: 380px;
+    max-height: calc(100svh - 160px);
   }
 }
 
-/* room between the lines */
-#lines li {
-  margin-top: 14px;
+/* the words under the map, one column on phones */
+#details {
+  display: grid;
+  gap: 48px;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 40px 20px 32px;
 }
 
-/* the words of an alert, set in a bit */
+/* two columns when there is room, the lines are more important so they get more of it */
+@media (min-width: 900px) {
+  #details {
+    grid-template-columns: 7fr 5fr;
+    gap: 72px;
+    padding: 72px 32px 56px;
+  }
+}
+
+/* one row for each line, the drawing first */
+#lines {
+  margin: 12px 0 0;
+}
+
+#lines li {
+  display: grid;
+  grid-template-columns: 56px 1fr;
+  gap: 20px;
+  padding: 16px 0;
+  border-top: 1px solid var(--city);
+}
+
+/* the drawing lines up with the name */
+#lines .glyph {
+  margin-top: 1px;
+}
+
+/* until the lines are here there is only one sentence */
+#lines li:not([id]) {
+  display: block;
+}
+
+/* the line people just picked, so they find it */
+#lines li:target h3 {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+}
+
+/* the words of an alert */
 #lines .alert {
-  margin-top: 4px;
-  padding-left: 14px;
+  margin-top: 6px;
   color: var(--quiet);
   /* keep the line breaks that are in the alert */
   white-space: pre-line;
 }
 
 /* links in the words use the colour around them */
-#details a {
+#details a,
+footer a {
   color: inherit;
-}
-
-/* the words under the map */
-#details,
-footer {
-  max-width: 65ch;
-  padding: 12px 20px;
+  text-underline-offset: 3px;
 }
 
 /* the headings in the details */
 h2 {
-  margin: 20px 0 4px;
-  font-size: 1.25rem;
+  margin: 0;
+  font-size: 1.625rem;
+  line-height: 1.2;
+}
+
+/* space above a heading that comes after something else */
+#about h2 ~ h2,
+#other-alerts h2 {
+  margin-top: 40px;
+}
+
+/* the words are easy to read when lines are not too long */
+#about p,
+#about ul {
+  max-width: 48ch;
+  margin: 12px 0 0;
 }
 
 /* lists line up with the rest of the words */
-ul {
-  margin: 0;
+#about ul,
+#alerts {
   padding-left: 1.2em;
+}
+
+/* the ages change every second, so numbers keep the same width */
+#about ul {
+  font-variant-numeric: tabular-nums;
 }
 
 /* the small print */
 footer {
-  padding-bottom: 32px;
+  max-width: 1120px;
+  box-sizing: border-box;
+  margin: 0 auto;
+  padding: 0 20px 40px;
   color: var(--quiet);
-  font-size: 0.9rem;
+  font-size: 0.9375rem;
+}
+
+/* the same edge as the words above it */
+@media (min-width: 900px) {
+  footer {
+    padding: 0 32px 56px;
+  }
 }
 
 /* no extra gaps in the small print */

@@ -1,0 +1,23 @@
+/* Code Created by: Zaki Amin Ahmad
+ * December 24, 2026
+ * national-park.css
+ * Loads our letters, National Park is a free font that looks like the carved signs on trails
+ * its licence is in OFL.txt, and it has nothing to do with the signs of the TTC
+ */
+
+/* normal words */
+@font-face {
+  font-family: "National Park";
+  src: url("national-park-regular.woff2") format("woff2");
+  font-weight: 400;
+  /* show other letters until these are here, so nobody waits for words */
+  font-display: swap;
+}
+
+/* names and numbers */
+@font-face {
+  font-family: "National Park";
+  src: url("national-park-bold.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}

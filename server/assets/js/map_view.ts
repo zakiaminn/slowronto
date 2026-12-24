@@ -4,30 +4,17 @@
  * Draws the city on the canvas and moves it smoothly when delays change
  */
 
-import { piecesBetween, toGrid, toTracks, trackSlowness, vehicleToGrid } from "./city_map.ts"
+import { piecesBetween, shortToGrid, toGrid, toTracks, trackSlowness, vehicleToGrid } from "./city_map.ts"
 import type { CityMap } from "./city_map.ts"
 import { CITY, LAKE } from "./city_outline.ts"
 import { boxesAround, clearest, isFree } from "./labels.ts"
 import type { Box, Side } from "./labels.ts"
 import type { Delay, Vehicle } from "./live_data.ts"
+import { COLOURS, FONT, smooth, SWELL_TIME, whenLettersLoad } from "./look.ts"
+import { STREETS } from "./streets.ts"
 import { COLUMNS, moved, normalGrid, ROWS, Warp } from "./warp.ts"
 import type { Point, Track } from "./warp.ts"
 
-// the colours, hot is only ever used for slow
-const COLOURS = {
-  outside: "#12303a",
-  city: "#1b424d",
-  lake: "#0a1f29",
-  mesh: "#2c5661",
-  vehicle: "#86b9b3",
-  track: "#dfe8e0",
-  text: "#f3f6f0",
-  hot: "#ff5c74",
-}
-// the font for labels, the round one is on Apple devices and the others use their own
-const FONT = "ui-rounded, system-ui, sans-serif"
-// how long the city takes to swell or calm down, in milliseconds
-const SWELL_TIME = 1600
 // how long buses take to glide to a new place, in milliseconds
 const GLIDE_TIME = 2000
 // where to write the name of each line: a station at its end, and the side we like best
@@ -40,28 +27,68 @@ const LINE_LABELS: Record<string, [station: string, side: Side]> = {
   "6": ["Humber College", "below"],
 }
 
+// Union Station, where the city is brightest
+const DOWNTOWN = toGrid(43.6453, -79.3806)
 // the spots for the name of a station, all of them touch the station
 const ABOVE: Side[] = ["above", "above left", "above right"]
 const BELOW: Side[] = ["below", "below left", "below right"]
 
-// starts slow, speeds up and slows down again
-const smooth = (t: number) => t * t * (3 - 2 * t)
+// how the words of a label look, a fill or an edge makes it a tag
+interface Style {
+  // how far it is from its place, and how big the letters are
+  gap: number
+  pixels: number
+  // the colour of the letters
+  colour: string
+  // what the tag is filled with, and the line around it
+  fill?: string
+  edge?: string
+}
 
-// cuts a ring of lat and lon into points at most half a km apart, so long edges can bend
-function toRing(numbers: number[]): Point[] {
-  const ring: Point[] = []
-  for (let i = 0; i < numbers.length; i += 2) {
-    // the next corner
-    const corner = toGrid(numbers[i], numbers[i + 1])
+// adds points between corners that are far apart, at most half a km, so long edges can bend
+function bendable(corners: Point[]): Point[] {
+  return corners.flatMap((corner, i) => {
     // the corner before it, the first one has none
-    const last = ring.at(-1) ?? corner
+    const last = corners[i - 1] ?? corner
     // how many short steps it takes to get there
     const steps = Math.max(1, Math.ceil(Math.hypot(corner.x - last.x, corner.y - last.y) / 0.5))
-    for (let s = 1; s <= steps; s++) {
-      ring.push({ x: last.x + ((corner.x - last.x) * s) / steps, y: last.y + ((corner.y - last.y) * s) / steps })
-    }
+    return Array.from({ length: steps }, (_, s) => ({
+      x: last.x + ((corner.x - last.x) * (s + 1)) / steps,
+      y: last.y + ((corner.y - last.y) * (s + 1)) / steps,
+    }))
+  })
+}
+
+// turns a ring of lat, lon, lat, lon and so on into points
+function toRing(numbers: number[]): Point[] {
+  const corners: Point[] = []
+  for (let i = 0; i < numbers.length; i += 2) corners.push(toGrid(numbers[i], numbers[i + 1]))
+  return bendable(corners)
+}
+
+// turns a street into points, every corner is a small step from the one before
+function toStreet(numbers: number[]): Point[] {
+  const corners: Point[] = []
+  let [north, east] = [0, 0]
+  for (let i = 0; i < numbers.length; i += 2) {
+    north += numbers[i]
+    east += numbers[i + 1]
+    corners.push(shortToGrid(north, east))
   }
-  return ring
+  return bendable(corners)
+}
+
+// makes a soft hot spot, many of them along a slow part look like heat
+function makeSpark(): HTMLCanvasElement {
+  const canvas = document.createElement("canvas")
+  canvas.width = canvas.height = 128
+  const pen = canvas.getContext("2d") as CanvasRenderingContext2D
+  const glow = pen.createRadialGradient(64, 64, 0, 64, 64, 64)
+  // the last two digits say how strong the colour is, it fades to nothing at the edge
+  for (const [i, strength] of ["ff", "a0", "48", "12", "00"].entries()) glow.addColorStop(i / 4, COLOURS.hot + strength)
+  pen.fillStyle = glow
+  pen.fillRect(0, 0, 128, 128)
+  return canvas
 }
 
 export class MapView {
@@ -75,6 +102,11 @@ export class MapView {
   // the shapes under them
   private readonly city = CITY.map(toRing)
   private readonly lake = LAKE.map(toRing)
+  private readonly streets = STREETS.map(toStreet)
+  // the soft hot spot
+  private readonly spark = makeSpark()
+  // the stations where you can change lines
+  private changes = new Set<string>()
   // the math that swells the city
   private warp!: Warp
   // the grid as it is drawn right now
@@ -99,9 +131,11 @@ export class MapView {
   private vehiclesAt = -Infinity
   // the station that is open, or null
   private selected: string | null = null
-  // how much of the bottom is covered by the station box, right now and soon, in pixels
-  private covered = 0
-  private coveredGoal = 0
+  // how much room the words at the top and the buttons at the bottom need, in pixels
+  private edges = [190, 170]
+  // how much the station box covers of the bottom and of the right side, right now and soon, in pixels
+  private covered = [0, 0]
+  private coveredGoal = [0, 0]
   // true while a frame is planned
   private planned = false
   // true when the person asked for less motion
@@ -116,8 +150,9 @@ export class MapView {
     // every browser we support has this
     this.pen = canvas.getContext("2d") as CanvasRenderingContext2D
     this.setMap(map)
-    // draw again when the screen changes size
+    // draw again when the screen changes size, and when our letters are here
     new ResizeObserver(() => this.plan()).observe(canvas)
+    whenLettersLoad(() => this.plan())
   }
 
   // changes the stations and tracks, this happens again when there is a new schedule
@@ -125,6 +160,10 @@ export class MapView {
     this.tracks = toTracks(map)
     this.map = map
     this.stations = new Map(map.stations.map((station) => [station.name, toGrid(station.lat, station.lon)]))
+    // a station that is on more than one line
+    const lines = new Map<string, Set<string>>()
+    for (const [line, ...ends] of map.tracks) for (const name of ends) lines.set(name, (lines.get(name) ?? new Set()).add(line))
+    this.changes = new Set([...lines].filter(([, on]) => on.size > 1).map(([name]) => name))
     this.warp = new Warp(this.tracks)
     // start from the normal city
     this.grid = normalGrid()
@@ -196,9 +235,15 @@ export class MapView {
     this.plan()
   }
 
-  // says how much of the bottom is covered, so the tracks can move out of the way
-  setCovered(pixels: number): void {
-    this.coveredGoal = pixels
+  // says how much room the words at the top and the buttons at the bottom need
+  setEdges(top: number, bottom: number): void {
+    this.edges = [top, bottom]
+    this.plan()
+  }
+
+  // says how much of the bottom and of the right side is covered, so the tracks can move out of the way
+  setCovered(bottom: number, right: number): void {
+    this.coveredGoal = [bottom, right]
     this.plan()
   }
 
@@ -262,12 +307,17 @@ export class MapView {
       this.grid = this.warp.swell(this.now, this.grid)
     }
     // move the tracks a bit closer to where they should be, or all the way when it is almost there
-    const missing = this.coveredGoal - this.covered
-    this.covered = this.still.matches || Math.abs(missing) < 1 ? this.coveredGoal : this.covered + missing * 0.18
-    // draw it, the title covers the top, and the buttons and the lowest name need the bottom
+    const close = this.coveredGoal.every((goal, i) => Math.abs(goal - this.covered[i]) < 1)
+    this.covered =
+      this.still.matches || close
+        ? this.coveredGoal
+        : this.covered.map((covered, i) => covered + (this.coveredGoal[i] - covered) * 0.18)
+    // draw it between the words and the buttons
     const { clientWidth: width, clientHeight: height } = this.canvas
     this.resize(width, height)
-    this.fit(width, height, Math.min(190, height * 0.28), 90 + this.covered)
+    const [below, right] = this.covered
+    const [top, bottom] = this.edges
+    this.fit(width - right, height, top, bottom + below)
     this.draw(time, width, height)
     // keep going until everything has arrived
     const gliding = !this.still.matches && time - this.vehiclesAt < GLIDE_TIME
@@ -327,74 +377,143 @@ export class MapView {
     // land outside the city
     pen.fillStyle = COLOURS.outside
     pen.fillRect(0, 0, width, height)
-    // the city, and the lake on top of it
-    this.fill(this.city, COLOURS.city)
+    // the city is lighter downtown, like it is at night
+    const { x, y } = this.place(DOWNTOWN)
+    const light = pen.createRadialGradient(x, y, 0, x, y, 20 * this.scale)
+    light.addColorStop(0, COLOURS.downtown)
+    light.addColorStop(1, COLOURS.city)
+    this.fill(this.city, light)
     this.fill(this.lake, COLOURS.lake)
+    this.drawShore(size)
     this.drawMesh(width, height)
+    this.drawGlow()
+    this.drawStreets(width, height, size)
     this.drawVehicles(time, size)
     this.drawTracks(size)
+    this.drawSelected(size)
     this.drawLabels(width, size)
-    this.drawSelected(width, size)
   }
 
-  // fills a shape, rings inside it become holes
-  private fill(rings: Point[][], colour: string): void {
-    const { pen } = this
-    pen.beginPath()
+  // the outline of a shape on the screen
+  private outline(rings: Point[][]): Path2D {
+    const path = new Path2D()
     for (const ring of rings) {
       for (const [i, point] of ring.entries()) {
         const { x, y } = this.place(point)
-        if (i === 0) pen.moveTo(x, y)
-        else pen.lineTo(x, y)
+        if (i === 0) path.moveTo(x, y)
+        else path.lineTo(x, y)
       }
-      pen.closePath()
+      path.closePath()
     }
-    pen.fillStyle = colour
-    pen.fill("evenodd")
+    return path
   }
 
-  // draws the 1 km squares, they glow where the city is slow
+  // fills a shape, rings inside it become holes
+  private fill(rings: Point[][], colour: string | CanvasGradient): void {
+    this.pen.fillStyle = colour
+    this.pen.fill(this.outline(rings), "evenodd")
+  }
+
+  // draws the shallow water along the shore, a few wide soft lines that stay inside the lake
+  private drawShore(size: number): void {
+    const { pen } = this
+    const shore = this.outline(this.lake)
+    pen.save()
+    pen.clip(shore, "evenodd")
+    pen.strokeStyle = COLOURS.shore
+    pen.lineJoin = "round"
+    for (const wide of [60, 48, 37, 27, 18, 10, 3]) {
+      pen.globalAlpha = 0.055
+      pen.lineWidth = wide * size
+      pen.stroke(shore)
+    }
+    pen.restore()
+  }
+
+  // draws the 1 km squares, they show how the land and the lake stretch
   private drawMesh(width: number, height: number): void {
     const { pen } = this
     // how far past the grid the screen goes, in km
     const extra = Math.ceil(Math.max(width, height) / this.scale / 2)
-    // each piece of the mesh goes in one of 5 groups, from calm to hot
+    const heat = this.heat(width, height)
+    // the lines across, with one long piece on each side of the grid
+    for (let row = -extra; row < ROWS + extra; row++) {
+      heat.add({ x: -extra, y: row }, { x: 0, y: row })
+      for (let column = 0; column < COLUMNS - 1; column++) heat.add({ x: column, y: row }, { x: column + 1, y: row })
+      heat.add({ x: COLUMNS - 1, y: row }, { x: COLUMNS + extra, y: row })
+    }
+    // the lines down
+    for (let column = -extra; column < COLUMNS + extra; column++) {
+      heat.add({ x: column, y: -extra }, { x: column, y: 0 })
+      for (let row = 0; row < ROWS - 1; row++) heat.add({ x: column, y: row }, { x: column, y: row + 1 })
+      heat.add({ x: column, y: ROWS - 1 }, { x: column, y: ROWS + extra })
+    }
+    pen.lineWidth = 1
+    heat.stroke(COLOURS.mesh, 0.32, 0.1)
+  }
+
+  // draws the streets, they stretch and get hot with the city
+  private drawStreets(width: number, height: number, size: number): void {
+    const { pen } = this
+    const heat = this.heat(width, height)
+    for (const street of this.streets) {
+      for (let i = 1; i < street.length; i++) heat.add(street[i - 1], street[i])
+    }
+    pen.lineWidth = 0.9 * size
+    pen.lineCap = "round"
+    heat.stroke(COLOURS.street, 0.62, 0.3)
+  }
+
+  // collects lines in 5 groups, from calm to hot, by how much longer they got
+  private heat(width: number, height: number) {
+    const { pen } = this
     const groups = Array.from({ length: 5 }, () => new Path2D())
-    const line = (ax: number, ay: number, bx: number, by: number) => {
-      const a = this.place({ x: ax, y: ay })
-      const b = this.place({ x: bx, y: by })
+    const add = (from: Point, to: Point) => {
+      const a = this.place(from)
+      const b = this.place(to)
       // skip pieces that are off the screen
       if (Math.max(a.x, b.x) < 0 || Math.min(a.x, b.x) > width || Math.max(a.y, b.y) < 0 || Math.min(a.y, b.y) > height) return
       // how much longer this piece got
-      const growth = Math.hypot(b.x - a.x, b.y - a.y) / this.scale / Math.hypot(bx - ax, by - ay)
+      const growth = Math.hypot(b.x - a.x, b.y - a.y) / this.scale / Math.hypot(to.x - from.x, to.y - from.y)
       // a tiny change is still calm
       const group = groups[Math.min(4, Math.max(0, Math.floor((growth - 1.05) * 6)))]
       group.moveTo(a.x, a.y)
       group.lineTo(b.x, b.y)
     }
-    // the lines across, with one long piece on each side of the grid
-    for (let row = -extra; row < ROWS + extra; row++) {
-      line(-extra, row, 0, row)
-      for (let column = 0; column < COLUMNS - 1; column++) line(column, row, column + 1, row)
-      line(COLUMNS - 1, row, COLUMNS + extra, row)
+    // draws them, calm and hot say how strong the colours are
+    const stroke = (colour: string, calm: number, hot: number) => {
+      for (const [i, group] of groups.entries()) {
+        pen.strokeStyle = i === 0 ? colour : COLOURS.hot
+        pen.globalAlpha = i === 0 ? calm : hot + i * 0.13
+        pen.stroke(group)
+      }
+      pen.globalAlpha = 1
     }
-    // the lines down
-    for (let column = -extra; column < COLUMNS + extra; column++) {
-      line(column, -extra, column, 0)
-      for (let row = 0; row < ROWS - 1; row++) line(column, row, column, row + 1)
-      line(column, ROWS - 1, column, ROWS + extra)
-    }
-    pen.lineWidth = 1
-    for (const [i, group] of groups.entries()) {
-      // the first group is calm and the others are more and more hot
-      pen.strokeStyle = i === 0 ? COLOURS.mesh : COLOURS.hot
-      pen.globalAlpha = i === 0 ? 0.55 : 0.15 + i * 0.15
-      pen.stroke(group)
-    }
-    pen.globalAlpha = 1
+    return { add, stroke }
   }
 
-  // draws every bus and streetcar as a small dot
+  // draws the heat around slow parts
+  private drawGlow(): void {
+    const { pen } = this
+    pen.save()
+    for (const [i, { from, to }] of this.tracks.entries()) {
+      const strength = Math.min(1, (this.now[i] - 1) / 1.5)
+      if (strength <= 0.01) continue
+      // one spot for every km, so long and short pieces are as bright
+      const km = Math.hypot(to.x - from.x, to.y - from.y)
+      const spots = Math.max(1, Math.round(km))
+      pen.globalAlpha = 0.3 * strength * Math.min(1, km / spots)
+      const reach = 4.2 * this.scale * (1 + strength * 0.4)
+      for (let s = 0; s < spots; s++) {
+        const along = (s + 0.5) / spots
+        const { x, y } = this.place({ x: from.x + (to.x - from.x) * along, y: from.y + (to.y - from.y) * along })
+        pen.drawImage(this.spark, x - reach, y - reach, reach * 2, reach * 2)
+      }
+    }
+    pen.restore()
+  }
+
+  // draws every bus and streetcar as a small light
   private drawVehicles(time: number, size: number): void {
     const { pen } = this
     pen.beginPath()
@@ -404,7 +523,7 @@ export class MapView {
       pen.arc(x, y, size, 0, Math.PI * 2)
     }
     pen.fillStyle = COLOURS.vehicle
-    pen.globalAlpha = 0.7
+    pen.globalAlpha = 0.75
     pen.fill()
     pen.globalAlpha = 1
   }
@@ -428,11 +547,20 @@ export class MapView {
     }
     pen.lineCap = "round"
     pen.lineJoin = "round"
+    // a dark edge keeps the tracks apart from the streets
+    pen.strokeStyle = COLOURS.lake
+    pen.globalAlpha = 0.65
+    pen.lineWidth = 7 * size
+    pen.stroke(calm)
+    pen.lineWidth = 13 * size
+    pen.stroke(slow)
+    pen.stroke(stopped)
+    pen.globalAlpha = 1
     pen.strokeStyle = COLOURS.track
-    pen.lineWidth = 2 * size
+    pen.lineWidth = 2.6 * size
     pen.stroke(calm)
     pen.strokeStyle = COLOURS.hot
-    pen.lineWidth = 6 * size
+    pen.lineWidth = 7 * size
     pen.stroke(slow)
     // round ends would fill the gaps
     pen.lineCap = "butt"
@@ -440,55 +568,77 @@ export class MapView {
     pen.stroke(stopped)
     pen.setLineDash([])
     // the stations, small beads in the calm colour so they show up on slow parts too
-    pen.beginPath()
-    for (const station of this.stations.values()) {
+    const beads = new Path2D()
+    const rings = new Path2D()
+    for (const [name, station] of this.stations) {
       const { x, y } = this.place(station)
-      pen.moveTo(x + 2 * size, y)
-      pen.arc(x, y, 2 * size, 0, Math.PI * 2)
+      // you can change lines at the bigger ones
+      const [path, round] = this.changes.has(name) ? [rings, 3.6 * size] : [beads, 2.3 * size]
+      path.moveTo(x + round, y)
+      path.arc(x, y, round, 0, Math.PI * 2)
     }
     pen.fillStyle = COLOURS.track
-    pen.fill()
+    pen.fill(beads)
+    pen.fillStyle = COLOURS.lake
+    pen.fill(rings)
+    pen.strokeStyle = COLOURS.track
+    pen.lineWidth = 2 * size
+    pen.stroke(rings)
   }
 
-  // writes the real minutes beside each slow part or that it has no service, and the names of the lines
+  // writes the minutes beside each slow part, the open station, and the names of stations and lines
   // every label looks for a clear spot, so the most important ones go first
   private drawLabels(width: number, size: number): void {
     this.words = []
-    // slow parts that touch share a station, and its name is only needed once
-    const written = new Set<string>()
-    for (const [place, { delay, spots, flat }] of this.labels.entries()) {
-      const { kind, from, to, minutes } = delay
+    for (const [i, { delay, spots, flat }] of this.labels.entries()) {
+      // the most important one gets all the words, the others only the minutes
+      const words = delay.kind === "no_service" ? "No service" : i === 0 ? `${delay.minutes} min slower` : `+${delay.minutes} min`
       // under a flat track, or to the right of a steep one
       const sides: Side[] = flat ? ["below", "above", "right", "left"] : ["right", "left", "below", "above"]
-      const words = kind === "no_service" ? "No service" : `${minutes} min slower`
-      const places = spots.map((spot) => this.place(spot))
-      this.write(words, places, sides, (flat ? 22 : 12) * size, 700, 17 * size, COLOURS.hot, width)
-      // the names at both ends, above the higher one and below the lower one
-      const ends = [from, to].flatMap((name) => {
-        const station = this.stations.get(name)
-        return station ? [{ name, at: this.place(station) }] : []
-      })
-      ends.sort((a, b) => a.at.y - b.at.y)
-      for (const [i, { name, at }] of ends.entries()) {
+      // no trains looks hollow, so you can tell it apart without the colour
+      const tag =
+        delay.kind === "no_service"
+          ? { colour: COLOURS.hot, fill: COLOURS.lake, edge: COLOURS.hot }
+          : { colour: COLOURS.lake, fill: COLOURS.hot }
+      const style = { gap: (flat ? 26 : 16) * size, pixels: (i === 0 ? 15.5 : 13) * size, ...tag }
+      this.write(words, spots.map((spot) => this.place(spot)), sides, style, width)
+    }
+    // the open station
+    const written = new Set<string>()
+    if (this.selected) this.writeStation(this.selected, [...ABOVE, ...BELOW], 21, width, size)
+    if (this.selected) written.add(this.selected)
+    // the names at both ends of the slow parts, above the higher one and below the lower one
+    for (const [i, { delay }] of this.labels.entries()) {
+      const height = (name: string) => this.place(this.stations.get(name) as Point).y
+      const ends = [delay.from, delay.to].sort((a, b) => height(a) - height(b))
+      for (const [end, name] of ends.entries()) {
+        // slow parts that touch share a station, and its name is only needed once
         if (written.has(name)) continue
         written.add(name)
-        const around = i === 0 ? [...ABOVE, ...BELOW] : [...BELOW, ...ABOVE]
         // only the most important delay always gets its names, the others only when there is room
-        this.write(name, [at], around, 14 * size, 600, 13 * size, COLOURS.text, width, place > 0)
+        const skip = i > 0 || this.selected !== null
+        this.writeStation(name, end === 0 ? [...ABOVE, ...BELOW] : [...BELOW, ...ABOVE], 15, width, size, skip)
       }
     }
     for (const [line, [name, side]] of Object.entries(LINE_LABELS)) {
       const station = this.stations.get(name)
       const sides: Side[] = [side, side === "above" ? "below" : "above", "left", "right"]
-      if (station) this.write(`Line ${line}`, [this.place(station)], sides, 14 * size, 600, 12 * size, COLOURS.text, width)
+      const style = { gap: 18 * size, pixels: 12.5 * size, colour: COLOURS.text, fill: COLOURS.lake, edge: COLOURS.street }
+      if (station) this.write(`Line ${line}`, [this.place(station)], sides, style, width, true)
     }
   }
 
-  // puts a ring around the open station and writes its name
-  private drawSelected(width: number, size: number): void {
-    const name = this.selected
-    const station = name && this.stations.get(name)
-    if (!name || !station) return
+  // writes the name of a station
+  private writeStation(name: string, sides: Side[], gap: number, width: number, size: number, skip = false): void {
+    const station = this.stations.get(name)
+    const style = { gap: gap * size, pixels: 14 * size, colour: COLOURS.text }
+    if (station) this.write(name, [this.place(station)], sides, style, width, skip)
+  }
+
+  // puts a ring around the open station
+  private drawSelected(size: number): void {
+    const station = this.selected && this.stations.get(this.selected)
+    if (!station) return
     const { pen } = this
     const { x, y } = this.place(station)
     pen.beginPath()
@@ -500,42 +650,46 @@ export class MapView {
     pen.strokeStyle = COLOURS.text
     pen.lineWidth = 2.5
     pen.stroke()
-    // the ends of a slow part already have their names
-    if (this.labels.some(({ delay }) => delay.from === name || delay.to === name)) return
-    this.write(name, [{ x, y }], [...ABOVE, ...BELOW], 20 * size, 600, 13 * size, COLOURS.text, width)
   }
 
-  // writes words with a dark edge in the clearest spot around a few places, and keeps them on the screen
-  private write(
-    words: string,
-    places: Point[],
-    sides: Side[],
-    gap: number,
-    weight: number,
-    pixels: number,
-    colour: string,
-    width: number,
-    skip = false,
-  ): void {
+  // writes words in the clearest spot around a few places, and keeps them on the screen
+  // words without a tag get a dark edge, so you can read them on top of lines
+  private write(words: string, places: Point[], sides: Side[], style: Style, width: number, skip = false): void {
     const { pen } = this
-    pen.font = `${weight} ${pixels}px ${FONT}`
-    // the size of the words, with a small gap at both sides
-    const wide = pen.measureText(words).width + 8
+    const { gap, pixels, colour, fill, edge } = style
+    pen.font = `700 ${pixels}px ${FONT}`
+    // the size of the words, with some room around them
+    const wide = pen.measureText(words).width + (fill ? pixels : 8)
+    const high = pixels * (fill ? 1.6 : 1.2)
+    // stay a bit away from the sides of the screen
+    const most = width - wide / 2 - 4
     const boxes = places
-      .flatMap((at) => boxesAround(at, sides, gap, wide, pixels * 1.2))
-      .map((box) => ({ ...box, x: Math.min(width - wide / 2, Math.max(wide / 2, box.x)) }))
+      .flatMap((at) => boxesAround(at, sides, gap, wide, high))
+      .map((box) => ({ ...box, x: Math.min(most, Math.max(wide / 2 + 4, box.x)) }))
     const box = clearest(boxes, this.words, this.trackPoints)
     // some words are better left out than written over others
     if (skip && !isFree(box, this.words)) return
     this.words.push(box)
-    pen.textAlign = "center"
-    pen.textBaseline = "middle"
-    // the dark edge keeps the words readable on top of lines
-    pen.strokeStyle = COLOURS.lake
-    pen.lineWidth = 4
     pen.lineJoin = "round"
-    pen.strokeText(words, box.x, box.y)
+    if (fill) {
+      pen.beginPath()
+      pen.roundRect(box.x - wide / 2, box.y - high / 2, wide, high, pixels * 0.4)
+      pen.fillStyle = fill
+      pen.fill()
+      pen.strokeStyle = edge ?? COLOURS.lake
+      pen.lineWidth = 1.5
+      pen.stroke()
+    }
+    pen.textAlign = "center"
+    pen.textBaseline = "alphabetic"
+    // big letters are 0.7 high, so this puts them in the middle
+    const y = box.y + pixels * 0.35
+    if (!fill) {
+      pen.strokeStyle = COLOURS.lake
+      pen.lineWidth = 4
+      pen.strokeText(words, box.x, y)
+    }
     pen.fillStyle = colour
-    pen.fillText(words, box.x, box.y)
+    pen.fillText(words, box.x, y)
   }
 }

@@ -4,25 +4,22 @@
  * Makes a picture of the map with the name, the sentence and the time, and shares or saves it
  */
 
+import { COLOURS, FONT } from "./look.ts"
 import type { MapView } from "./map_view.ts"
+import { drawName, extraFor } from "./wordmark.ts"
 
 // the picture is 4 wide and 5 high, which fits in most apps, and twice as sharp as this
 const WIDTH = 540
 const HEIGHT = 675
 // the space around the words
 const EDGE = 26
-// the letters, the same as on the page
-const FONT = "ui-rounded, system-ui, sans-serif"
-// the colours of the words
-const TEXT = "#f3f6f0"
-const DARK = "#0a1f29"
 // everything is in Toronto time, even when the phone is somewhere else
 const ZONE = "America/Toronto"
 
 // the words that go on a picture
 export interface PictureWords {
-  // the name, stretched or not
-  name: string
+  // how slow the worst line is, the name stretches for it
+  worst: number
   // the sentence under it
   sentence: string
   // true for demos
@@ -66,37 +63,33 @@ export function makePicture(view: MapView, words: PictureWords): HTMLCanvasEleme
   const room = WIDTH - EDGE * 2
   pen.textAlign = "left"
   pen.textBaseline = "alphabetic"
-  pen.fillStyle = TEXT
-
-  // the name, as big as fits
-  pen.font = `800 60px ${FONT}`
-  const size = Math.min(60, (60 * room) / pen.measureText(words.name).width)
-  pen.font = `800 ${size}px ${FONT}`
-  pen.fillText(words.name, EDGE, EDGE + 46)
-  let y = EDGE + 82
+  // the name, the same as on the page
+  drawName(pen, EDGE, EDGE + 32, 300, room, extraFor(words.worst))
+  pen.fillStyle = COLOURS.text
+  let y = EDGE + 88
 
   // say that a demo is made up, dark on light so nobody misses it
   if (words.madeUp) {
-    pen.font = `600 17px ${FONT}`
+    pen.font = `700 17px ${FONT}`
     const note = "This delay is made up."
     pen.beginPath()
     pen.roundRect(EDGE, y - 20, pen.measureText(note).width + 20, 30, 6)
     pen.fill()
-    pen.fillStyle = DARK
+    pen.fillStyle = COLOURS.lake
     pen.fillText(note, EDGE + 10, y)
-    pen.fillStyle = TEXT
+    pen.fillStyle = COLOURS.text
     y += 38
   }
 
   // the sentence
-  pen.font = `500 20px ${FONT}`
+  pen.font = `400 21px ${FONT}`
   for (const line of wrap(words.sentence, room, (text) => pen.measureText(text).width)) {
     pen.fillText(line, EDGE, y)
     y += 27
   }
 
   // the time, and the small print
-  pen.font = `600 17px ${FONT}`
+  pen.font = `700 17px ${FONT}`
   pen.fillText(sayTime(words.time), EDGE, HEIGHT - EDGE - 34)
   pen.font = `400 11.5px ${FONT}`
   pen.fillText("Not affiliated with the TTC.", EDGE, HEIGHT - EDGE - 15)

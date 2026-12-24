@@ -10,15 +10,17 @@ The home page: the map fills the screen and the same news in words is under it -
     <%!-- map_view.ts draws on this, screen readers hear the label --%>
     <canvas id="map" role="img" aria-label="Map of Toronto"></canvas>
     <div id="title">
-      <%!-- screen readers always hear the first one, the second one stretches --%>
+      <%!-- screen readers always hear the words, wordmark.ts draws the name and stretches it --%>
       <h1>
         <span class="only-heard">Slowronto</span>
-        <span id="wordmark" aria-hidden="true">Slowronto</span>
+        <canvas id="name" aria-hidden="true"></canvas>
       </h1>
       <%!-- only for demos, so nobody thinks the delay is real --%>
       <p id="made-up" hidden>This delay is made up. <a href="/">See the real map</a></p>
       <%!-- one plain sentence about right now --%>
       <p id="headline" role="status">Loading the map</p>
+      <%!-- the one thing you need to know to read it --%>
+      <p id="idea">On this map, distance is travel time.</p>
       <%!-- the map is drawn by the browser code --%>
       <noscript><p>This map needs JavaScript to work.</p></noscript>
     </div>
@@ -27,13 +29,14 @@ The home page: the map fills the screen and the same news in words is under it -
     <div id="controls">
       <%!-- says that the picture is being saved --%>
       <p id="share-result" role="status"></p>
+      <%!-- how every line is doing, app.ts fills this in --%>
+      <ul id="strip" aria-label="All lines"></ul>
       <label for="station" class="only-heard">Station</label>
       <%!-- station_panel.ts adds the stations --%>
       <select id="station" disabled>
         <option value="">Stations</option>
       </select>
       <button id="share" type="button" disabled>Share</button>
-      <a href="#details">All lines</a>
     </div>
 
     <%!-- the next trains and trip times at one station --%>
@@ -48,41 +51,57 @@ The home page: the map fills the screen and the same news in words is under it -
   </section>
 
   <%!-- the same news in words --%>
-  <section id="details">
+  <div id="details">
     <%!-- every line and how it is doing, app.ts fills this in --%>
-    <h2>All lines</h2>
-    <p id="lines-made-up" hidden>This list is made up too. <a href="/">See the real one</a></p>
-    <ul id="lines">
-      <li>Loading the lines</li>
-    </ul>
+    <section id="all-lines">
+      <h2>All lines</h2>
+      <p id="lines-made-up" hidden>This list is made up too. <a href="/">See the real one</a></p>
+      <ul id="lines">
+        <li>Loading the lines</li>
+      </ul>
 
-    <%!-- alerts that are not about one of the lines --%>
-    <section id="other-alerts" hidden>
-      <h2>Other alerts</h2>
-      <ul id="alerts"></ul>
+      <%!-- alerts that are not about one of the lines --%>
+      <section id="other-alerts" hidden>
+        <h2>Other alerts</h2>
+        <ul id="alerts"></ul>
+      </section>
     </section>
 
-    <%!-- how old the data is, app.ts fills this in --%>
-    <h2>Live data</h2>
-    <%!-- screen readers say it when the connection changes --%>
-    <p id="connection" role="status">Connecting</p>
-    <%!-- one line for each feed --%>
-    <ul>
-      <li id="subway_trips">Subway arrivals: no data yet</li>
-      <li id="subway_alerts">Subway alerts: no data yet</li>
-      <li id="surface_vehicles">Bus and streetcar locations: no data yet</li>
-    </ul>
-    <%!-- only when the schedule we have does not cover today --%>
-    <p id="guessing" hidden>
-      We have no TTC schedule for today, so the normal times come from a usual week and could be wrong.
-    </p>
-    <%!-- how many vehicles we can see --%>
-    <p id="vehicles"></p>
-  </section>
+    <section id="about">
+      <%!-- what the map means --%>
+      <h2>How to read the map</h2>
+      <p>When everything runs on time, this is a normal map of Toronto.</p>
+      <p>
+        When a subway line slows down, trips take longer, so the map puts those places further apart. The city swells around the slow part, and the name swells too.
+      </p>
+      <p>
+        The thin lines are streets with a bus or streetcar. The small lights are the ones driving right now.
+      </p>
+      <p><a href="/?demo=line1">See what a 39 minute delay does</a></p>
+
+      <%!-- how old the data is, app.ts fills this in --%>
+      <h2>Live data</h2>
+      <%!-- screen readers say it when the connection changes --%>
+      <p id="connection" role="status">Connecting</p>
+      <%!-- one line for each feed --%>
+      <ul>
+        <li id="subway_trips">Subway arrivals: no data yet</li>
+        <li id="subway_alerts">Subway alerts: no data yet</li>
+        <li id="surface_vehicles">Bus and streetcar locations: no data yet</li>
+      </ul>
+      <%!-- only when the schedule we have does not cover today --%>
+      <p id="guessing" hidden>
+        We have no TTC schedule for today, so the normal times come from a usual week and could be wrong.
+      </p>
+      <%!-- how many vehicles we can see --%>
+      <p id="vehicles"></p>
+    </section>
+  </div>
 </main>
 
 <%!-- where the data comes from --%>
 <footer>
   <p>Slowronto is not affiliated with the TTC.</p>
   <p>Contains information licensed under the Open Government Licence – Toronto.</p>
+  <p><a href="https://github.com/zakiaminn/slowronto">See the code</a></p>
 </footer>

@@ -7,13 +7,14 @@
 import type { CityMap } from "./city_map.ts"
 import { connect } from "./connection.ts"
 import { demoFrom } from "./demo.ts"
+import { glyph } from "./glyph.ts"
 import { delaysNow, nothingYet, sayFeed, vehiclesNow, worstLine } from "./live_data.ts"
 import type { Delay, FeedName } from "./live_data.ts"
 import { MapView } from "./map_view.ts"
 import { make, part, refill, setText } from "./page.ts"
 import { sharePicture } from "./share.ts"
 import { StationPanel } from "./station_panel.ts"
-import { wordmark } from "./wordmark.ts"
+import { NameView } from "./wordmark.ts"
 import { otherAlerts, sayDelay, sayHeadline, sayLines, sayVehicles } from "./words.ts"
 
 // what people see for each feed
@@ -35,8 +36,10 @@ let data = nothingYet()
 let connected = false
 // the stations and tracks, the drawing and the station box, once they are loaded
 let loaded: { map: CityMap; view: MapView; panel: StationPanel } | null = null
-// the name and the sentence on the screen, the share picture uses them too
-let name = wordmark(1)
+// the name on the screen
+const name = new NameView(part<HTMLCanvasElement>("name"))
+// how slow the worst line is, and the sentence on the screen, the share picture uses them too
+let worst = 1
 let sentence = ""
 // the delays on the map, as text so we can see if they changed
 let shown = "[]"
@@ -79,10 +82,24 @@ function showStatus(): void {
   drawn = vehicles
   // a demo plays its own delay
   if (!demo) showDelays(delaysNow(data, now), worstLine(data, now), sayHeadline(data, now))
-  refill("lines", sayLines(loaded.map, data, demo, now), (line) => {
-    // the name, how it is doing, and its alerts
+  const lines = sayLines(loaded.map, data, demo, now)
+  // the strip under the map, every line goes to its place in the list
+  refill("strip", lines, ({ line, short, look, slowness }) => {
+    const link = document.createElement("a")
+    link.href = `#line-${line}`
+    link.className = look
+    link.append(make("span", `Line ${line}`, "name"), glyph(look, slowness), make("span", short, "short"))
+    const cell = document.createElement("li")
+    cell.append(link)
+    return cell
+  })
+  refill("lines", lines, ({ line, title, look, slowness, state, alerts }) => {
+    // the drawing, the name, how it is doing, and its alerts
+    const words = document.createElement("div")
+    words.append(make("h3", title), make("p", state), ...alerts.map((alert) => make("p", alert, "alert")))
     const row = document.createElement("li")
-    row.append(make("h3", line.title), make("p", line.state), ...line.alerts.map((alert) => make("p", alert, "alert")))
+    row.id = `line-${line}`
+    row.append(glyph(look, slowness), words)
     return row
   })
   // alerts about anything else, a demo has none
@@ -132,6 +149,11 @@ async function loadMap(): Promise<void> {
     setTimeout(loadMap, TRY_AGAIN)
     return
   }
+  // the map stays clear of the words and the buttons, and the names around the tracks need a bit more
+  const { view } = loaded
+  const room = () => view.setEdges(part("title").offsetHeight + 30, part("controls").offsetHeight + 46)
+  const watcher = new ResizeObserver(room)
+  for (const id of ["title", "controls"]) watcher.observe(part(id))
   // use what we already know
   loaded.panel.update(data)
   showStatus()
@@ -141,16 +163,16 @@ async function loadMap(): Promise<void> {
   if (demo) {
     setHeadline("Everything is on schedule.")
     // stretch the name for the made-up part and not for the whole line, because this shows what it can do
-    const worst = Math.max(...demo.map((delay) => delay.slowness))
-    setTimeout(() => showDelays(demo, worst, demo.map(sayDelay).join(" ")), DEMO_WAIT)
+    const slowest = Math.max(...demo.map((delay) => delay.slowness))
+    setTimeout(() => showDelays(demo, slowest, demo.map(sayDelay).join(" ")), DEMO_WAIT)
   }
 }
 
 // swells the city, stretches the name for how slow it is, and says it in words
-function showDelays(delays: Delay[], worst: number, words: string): void {
+function showDelays(delays: Delay[], slowest: number, words: string): void {
   setHeadline(words)
-  name = wordmark(worst)
-  setText("wordmark", name)
+  worst = slowest
+  name.setWorst(worst)
   // moving the city is a lot of work, so only do it when something is different
   const text = JSON.stringify(delays)
   if (text === shown) return
@@ -166,7 +188,7 @@ loadMap()
 // share or save a picture of what is on the screen
 part("share").addEventListener("click", async () => {
   if (!loaded) return
-  const result = await sharePicture(loaded.view, { name, sentence, madeUp: demo !== null, time: new Date() })
+  const result = await sharePicture(loaded.view, { worst, sentence, madeUp: demo !== null, time: new Date() })
   // say how it went, and take the words away after a while
   setText("share-result", result)
   if (result) setTimeout(() => setText("share-result", ""), 5000)

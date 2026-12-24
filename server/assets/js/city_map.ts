@@ -42,9 +42,14 @@ export function toGrid(lat: number, lon: number): Point {
   }
 }
 
-// turns the short numbers of a bus or streetcar into km on the grid
-export function vehicleToGrid([, north, east]: Vehicle): Point {
+// turns the short numbers of buses and streets into km on the grid
+export function shortToGrid(north: number, east: number): Point {
   return toGrid(43 + north / 10_000, -80 + east / 10_000)
+}
+
+// finds a bus or streetcar on the grid
+export function vehicleToGrid([, north, east]: Vehicle): Point {
+  return shortToGrid(north, east)
 }
 
 // turns the map from the server into track pieces, in the same order
