@@ -81,7 +81,7 @@ Slowronto is not affiliated with the TTC.
 
 Contains information licensed under the Open Government Licence – Toronto.
 
-The letters are [National Park](https://nationalparktypeface.com), under the [SIL Open Font License](server/priv/static/fonts/OFL.txt).
+The name is drawn with the shapes of [Anybody](https://github.com/Etcetera-Type-Co/Anybody), and the words are in [Overpass](https://github.com/RedHatOfficial/Overpass). Both are under the SIL Open Font License, see the [licence of Anybody](server/priv/static/fonts/anybody-OFL.txt) and the [licence of Overpass](server/priv/static/fonts/overpass-OFL.txt).
 
 ## Licence
 

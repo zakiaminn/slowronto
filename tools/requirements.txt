@@ -5,6 +5,8 @@
 
 # a list of trusted website certificates
 certifi
+# opens font files
+fonttools
 # reads the live feed format
 gtfs-realtime-bindings
 # cuts and joins map shapes

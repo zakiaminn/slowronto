@@ -6,13 +6,15 @@
 
 import { COLOURS, FONT } from "./look.ts"
 import type { MapView } from "./map_view.ts"
-import { drawName, extraFor } from "./wordmark.ts"
+import { drawName, extraFor, heightOf, layoutName } from "./wordmark.ts"
 
 // the picture is 4 wide and 5 high, which fits in most apps, and twice as sharp as this
 const WIDTH = 540
 const HEIGHT = 675
 // the space around the words
 const EDGE = 26
+// how big the calm name is
+const NAME = 62
 // everything is in Toronto time, even when the phone is somewhere else
 const ZONE = "America/Toronto"
 
@@ -57,16 +59,19 @@ export function wrap(sentence: string, width: number, measure: (words: string) =
 
 // draws the map and puts the words on it
 export function makePicture(view: MapView, words: PictureWords): HTMLCanvasElement {
-  // leave room for the words above and below the tracks
-  const canvas = view.picture(WIDTH, HEIGHT, words.madeUp ? 190 : 160, 80)
-  const pen = canvas.getContext("2d") as CanvasRenderingContext2D
   const room = WIDTH - EDGE * 2
+  const extra = extraFor(words.worst)
+  // a long name takes two lines, so ask how high it is first
+  const under = EDGE + heightOf(layoutName(extra, room, NAME), NAME)
+  // leave room for the words above and below the tracks
+  const canvas = view.picture(WIDTH, HEIGHT, under + (words.madeUp ? 118 : 84), 80)
+  const pen = canvas.getContext("2d") as CanvasRenderingContext2D
   pen.textAlign = "left"
   pen.textBaseline = "alphabetic"
   // the name, the same as on the page
-  drawName(pen, EDGE, EDGE + 32, 300, room, extraFor(words.worst))
+  drawName(pen, EDGE, EDGE, room, NAME, extra)
   pen.fillStyle = COLOURS.text
-  let y = EDGE + 88
+  let y = under + 36
 
   // say that a demo is made up, dark on light so nobody misses it
   if (words.madeUp) {
@@ -82,7 +87,7 @@ export function makePicture(view: MapView, words: PictureWords): HTMLCanvasEleme
   }
 
   // the sentence
-  pen.font = `400 21px ${FONT}`
+  pen.font = `600 22px ${FONT}`
   for (const line of wrap(words.sentence, room, (text) => pen.measureText(text).width)) {
     pen.fillText(line, EDGE, y)
     y += 27
