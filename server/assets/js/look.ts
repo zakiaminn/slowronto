@@ -4,24 +4,21 @@
  * The colours and letters of everything we draw, app.css has the same ones for the page
  */
 
-// Toronto at night from above, hot is only ever used for slow
+// Toronto at night: green land, a dark lake and light tracks, hot is only ever used for slow
 export const COLOURS = {
   // land outside the city
-  outside: "#0b2031",
-  // the city, a bit lighter downtown
-  city: "#143447",
-  downtown: "#1d4b60",
-  // the lake, and the shallow water along the shore
-  lake: "#061523",
-  shore: "#3c8197",
-  // the squares of 1 km, and the streets
-  mesh: "#2b566c",
-  street: "#4a8ca2",
+  outside: "#26332d",
+  // the city
+  city: "#36473d",
+  // the lake
+  lake: "#13242b",
+  // the streets
+  street: "#6f8575",
   // the lights of buses and streetcars
-  vehicle: "#f0e9cf",
+  vehicle: "#e9dfc0",
   // the subway
-  track: "#f6f3ea",
-  text: "#f6f3ea",
+  track: "#fbf3df",
+  text: "#fbf3df",
   hot: "#ff5c7c",
 }
 
