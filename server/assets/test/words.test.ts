@@ -108,6 +108,9 @@ test("a phone that slept does not keep saying that the subway is closed", () => 
   // but the server can tell us it is closed when the arrivals themselves are old
   const old = known({ lines: { "1": "closed" }, ages: { ...night.ages, subway_trips: 9000 } })
   assert.equal(sayHeadline(old, NOW), "The subway is closed right now.")
+  // and when it started at night, because then no train was ever seen
+  const started = known({ arrivals: {}, lines: { "1": "closed", "2": "closed" }, ages: { ...night.ages, subway_trips: null } })
+  assert.equal(sayHeadline(started, NOW), "The subway is closed right now.")
 })
 
 test("buses are only counted while we know where they are", () => {
