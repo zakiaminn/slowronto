@@ -151,7 +151,12 @@ async function loadMap(): Promise<void> {
   }
   // the map stays clear of the words and the buttons, and the names around the tracks need a bit more
   const { view } = loaded
-  const room = () => view.setEdges(part("title").offsetHeight + 30, part("controls").offsetHeight + 46)
+  const room = () => {
+    const title = part("title").offsetHeight
+    view.setEdges(title + 30, part("controls").offsetHeight + 46)
+    // the station box goes under the words on wide screens
+    part("screen").style.setProperty("--title", `${title}px`)
+  }
   const watcher = new ResizeObserver(room)
   for (const id of ["title", "controls"]) watcher.observe(part(id))
   // use what we already know

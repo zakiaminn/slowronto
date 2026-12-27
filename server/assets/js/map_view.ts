@@ -159,8 +159,8 @@ export class MapView {
   private scale = 1
   private left = 0
   private top = 0
-  // the first and the last line of pixels that no words or buttons of the page cover
-  private open = [0, 0]
+  // the first and the last line of pixels that no words or buttons of the page cover, and the last column
+  private open = [0, 0, 0]
 
   constructor(canvas: HTMLCanvasElement, map: CityMap) {
     this.canvas = canvas
@@ -378,7 +378,7 @@ export class MapView {
     this.left = width / 2 - ((swollen.left + swollen.right) / 2) * this.scale
     const spare = space - (swollen.bottom - swollen.top) * this.scale
     this.top = above + spare * 0.35 - swollen.top * this.scale
-    this.open = [above, height - below]
+    this.open = [above, height - below, width]
   }
 
   // turns a normal place into a place on the screen
@@ -402,7 +402,8 @@ export class MapView {
     this.drawVehicles(time, size)
     this.drawTracks(size)
     this.drawSelected(size)
-    this.drawLabels(width, size)
+    // the words stay out from under the station box
+    this.drawLabels(this.open[2], size)
   }
 
   // the outline of a shape on the screen

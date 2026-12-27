@@ -68,14 +68,17 @@ const toFinch = (data: LiveData, now = NOW) =>
 
 test("a station shows the next trains, how often they come and how long a trip takes", () => {
   assert.deepEqual(toFinch(known()), {
+    line: "1",
     title: "Line 1 toward Finch",
     trains: "Now, 2 min, 5 min",
+    why: "",
     often: "Every 2.5 min now, normally 2.5 min",
-    trip: "To Bloor-Yonge with the wait: 24 min now, normally 10 min",
+    trip: "24 min to Bloor-Yonge with the wait, normally 10 min",
   })
   // Union has two directions, and St George has two on each of its two lines
-  assert.equal(sayStation(map, known(), "Union", NOW).length, 2)
-  assert.equal(sayStation(map, known(), "St George", NOW).length, 4)
+  const trains = (station: string) => Object.fromEntries(map.platforms.filter(([, name]) => name === station).map(([id], i) => [id, [60 * (i + 1)]]))
+  assert.equal(sayStation(map, known({ arrivals: trains("Union") }), "Union", NOW).length, 2)
+  assert.equal(sayStation(map, known({ arrivals: trains("St George") }), "St George", NOW).length, 4)
 })
 
 test("arrivals count down, and other updates do not start them over", () => {
@@ -125,19 +128,50 @@ test("no trains always comes with the right reason", () => {
   const none = { arrivals: {} }
   const ages = known().ages
   // nothing seen, old data, nothing yet, and closed are all different
-  assert.equal(toFinch(known(none))?.trains, "No live arrivals")
-  assert.equal(toFinch(known(), NOW + 240_000)?.trains, "Live arrivals stopped, the last ones are 4 minutes old")
-  assert.equal(toFinch(known({ ages: { ...ages, subway_trips: null } }))?.trains, "Waiting for live arrivals")
-  assert.equal(toFinch(known({ ...none, lines: { "1": "closed" } }))?.trains, "Closed right now")
+  assert.equal(toFinch(known(none))?.why, "No live arrivals")
+  assert.equal(toFinch(known(), NOW + 240_000)?.why, "Live arrivals stopped, the last ones are 4 minutes old")
+  assert.equal(toFinch(known({ ages: { ...ages, subway_trips: null } }))?.why, "Waiting for live arrivals")
+  // a closed station says it once, without the normal times
+  assert.deepEqual(sayStation(map, known({ ...none, lines: { "1": "closed" } }), "Union", NOW), [
+    { line: "1", title: "", trains: "", why: "Closed right now", often: "", trip: "" },
+  ])
   // the normal gap is still there
   assert.equal(toFinch(known(none))?.often, "Normally every 2.5 min")
   // and the normal trip, but not the one from 4 minutes ago
-  assert.equal(toFinch(known(), NOW + 240_000)?.trip, "To Bloor-Yonge with the wait: normally 10 min")
+  assert.equal(toFinch(known(), NOW + 240_000)?.trip, "Normally 10 min to Bloor-Yonge with the wait")
+})
+
+test("a station in a part with no service says so, and only there", () => {
+  // both directions of Line 2 between Jane and Kipling
+  const back = { ...NONE, from: "Kipling", to: "Jane" }
+  const say = (station: string, delays: Delay[], arrivals = {}) =>
+    sayStation(map, known({ delays, arrivals, gaps: {}, trips: {} }), station, NOW).map(({ title, why }) => `${title}: ${why}`)
+  // in the middle there is nothing both ways, so it is said once
+  assert.deepEqual(say("Royal York", [NONE, back]), [": No service between Jane and Kipling"])
+  // trains still leave from the end of the part in the other direction
+  assert.deepEqual(say("Jane", [NONE, back]), ["Line 2 toward Kennedy: No live arrivals", "Line 2 toward Kipling: No service between Jane and Kipling"])
+  // one way only
+  assert.deepEqual(say("Royal York", [NONE]), ["Line 2 toward Kennedy: No live arrivals", "Line 2 toward Kipling: No service between Jane and Kipling"])
+  // somewhere else on the line, and on another line
+  assert.deepEqual(say("Pape", [NONE, back]), [": No live arrivals"])
+  assert.deepEqual(say("Eglinton", [NONE, back]), [": No live arrivals"])
+  // a train that comes anyway is more important
+  const id = map.platforms.find(([, name, , toward]) => name === "Royal York" && toward === "Kipling")?.[0] ?? ""
+  assert.deepEqual(say("Royal York", [NONE, back], { [id]: [60] }), ["Line 2 toward Kipling: ", "Line 2 toward Kennedy: No service between Jane and Kipling"])
+})
+
+test("the parts of a station with trains come first, and a line without any is said once", () => {
+  const finch = map.platforms.find(([, name, , toward]) => name === "Eglinton" && toward === "Finch")?.[0] ?? ""
+  const data = known({ arrivals: { [finch]: [60, 180] }, gaps: {}, trips: {} })
+  assert.deepEqual(
+    sayStation(map, data, "Eglinton", NOW).map(({ title, trains, why }) => [title, trains || why]),
+    [["Line 1 toward Finch", "1 min, 3 min"], ["Line 1 toward Vaughan Metropolitan Centre", "No live arrivals"], ["Line 5", "No live arrivals"]],
+  )
 })
 
 test("a trip only says the parts we know", () => {
   // not measured yet, and no trains planned from here
-  assert.equal(sayTrip(["Bloor-Yonge", 612, null], true), "To Bloor-Yonge with the wait: normally 10 min")
+  assert.equal(sayTrip(["Bloor-Yonge", 612, null], true), "Normally 10 min to Bloor-Yonge with the wait")
   assert.equal(sayTrip(undefined, true), "")
 })
 
