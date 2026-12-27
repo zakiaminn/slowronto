@@ -9,17 +9,17 @@
   /* tells the browser to use dark scrollbars and lists */
   color-scheme: dark;
   /* the lake at night */
-  --lake: #061523;
+  --lake: #13242b;
   /* land outside the city */
-  --land: #0b2031;
+  --land: #26332d;
   /* the city */
-  --city: #143447;
+  --city: #36473d;
   /* easy to read on all of them */
-  --text: #f6f3ea;
+  --text: #fbf3df;
   /* quieter words */
-  --quiet: #a9c4d0;
+  --quiet: #b3c3b4;
   /* the edge of buttons and boxes */
-  --edge: #3d6a80;
+  --edge: #5d7365;
   /* only ever for slow */
   --hot: #ff5c7c;
   /* our letters, and what to use until they are here */

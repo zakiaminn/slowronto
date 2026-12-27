@@ -12,7 +12,7 @@ import type { Box, Side } from "./labels.ts"
 import type { Delay, Vehicle } from "./live_data.ts"
 import { COLOURS, FONT, smooth, SWELL_TIME, whenLettersLoad } from "./look.ts"
 import { STREETS } from "./streets.ts"
-import { COLUMNS, moved, normalGrid, ROWS, Warp } from "./warp.ts"
+import { moved, normalGrid, Warp } from "./warp.ts"
 import type { Point, Track } from "./warp.ts"
 
 // how long buses take to glide to a new place, in milliseconds
@@ -27,8 +27,8 @@ const LINE_LABELS: Record<string, [station: string, side: Side]> = {
   "6": ["Humber College", "below"],
 }
 
-// Union Station, where the city is brightest
-const DOWNTOWN = toGrid(43.6453, -79.3806)
+// streets longer than this many km are main streets
+const MAIN_STREET = 9
 // the spots for the name of a station, all of them touch the station
 const ABOVE: Side[] = ["above", "above left", "above right"]
 const BELOW: Side[] = ["below", "below left", "below right"]
@@ -78,18 +78,8 @@ function toStreet(numbers: number[]): Point[] {
   return bendable(corners)
 }
 
-// makes a soft hot spot, many of them along a slow part look like heat
-function makeSpark(): HTMLCanvasElement {
-  const canvas = document.createElement("canvas")
-  canvas.width = canvas.height = 128
-  const pen = canvas.getContext("2d") as CanvasRenderingContext2D
-  const glow = pen.createRadialGradient(64, 64, 0, 64, 64, 64)
-  // the last two digits say how strong the colour is, it fades to nothing at the edge
-  for (const [i, strength] of ["ff", "a0", "48", "12", "00"].entries()) glow.addColorStop(i / 4, COLOURS.hot + strength)
-  pen.fillStyle = glow
-  pen.fillRect(0, 0, 128, 128)
-  return canvas
-}
+// how long a street is, in km
+const lengthOf = (street: Point[]) => street.reduce((km, { x, y }, i) => (i === 0 ? 0 : km + Math.hypot(x - street[i - 1].x, y - street[i - 1].y)), 0)
 
 export class MapView {
   // the drawing surface, and the pen for it or for a picture
@@ -103,8 +93,9 @@ export class MapView {
   private readonly city = CITY.map(toRing)
   private readonly lake = LAKE.map(toRing)
   private readonly streets = STREETS.map(toStreet)
-  // the soft hot spot
-  private readonly spark = makeSpark()
+  // the small streets first and the main streets on top of them
+  private readonly small = this.streets.filter((street) => lengthOf(street) <= MAIN_STREET)
+  private readonly main = this.streets.filter((street) => lengthOf(street) > MAIN_STREET)
   // the stations where you can change lines
   private changes = new Set<string>()
   // the math that swells the city
@@ -377,17 +368,10 @@ export class MapView {
     // land outside the city
     pen.fillStyle = COLOURS.outside
     pen.fillRect(0, 0, width, height)
-    // the city is lighter downtown, like it is at night
-    const { x, y } = this.place(DOWNTOWN)
-    const light = pen.createRadialGradient(x, y, 0, x, y, 20 * this.scale)
-    light.addColorStop(0, COLOURS.downtown)
-    light.addColorStop(1, COLOURS.city)
-    this.fill(this.city, light)
+    this.fill(this.city, COLOURS.city)
     this.fill(this.lake, COLOURS.lake)
-    this.drawShore(size)
-    this.drawMesh(width, height)
-    this.drawGlow()
-    this.drawStreets(width, height, size)
+    this.drawStreets(this.small, 0.8 * size, 0.5)
+    this.drawStreets(this.main, 1.6 * size, 0.85)
     this.drawVehicles(time, size)
     this.drawTracks(size)
     this.drawSelected(size)
@@ -409,108 +393,40 @@ export class MapView {
   }
 
   // fills a shape, rings inside it become holes
-  private fill(rings: Point[][], colour: string | CanvasGradient): void {
+  private fill(rings: Point[][], colour: string): void {
     this.pen.fillStyle = colour
     this.pen.fill(this.outline(rings), "evenodd")
   }
 
-  // draws the shallow water along the shore, a few wide soft lines that stay inside the lake
-  private drawShore(size: number): void {
+  // draws streets, the ones that stretch get thinner and lighter, like elastic
+  private drawStreets(streets: Point[][], wide: number, strong: number): void {
     const { pen } = this
-    const shore = this.outline(this.lake)
-    pen.save()
-    pen.clip(shore, "evenodd")
-    pen.strokeStyle = COLOURS.shore
-    pen.lineJoin = "round"
-    for (const wide of [60, 48, 37, 27, 18, 10, 3]) {
-      pen.globalAlpha = 0.055
-      pen.lineWidth = wide * size
-      pen.stroke(shore)
-    }
-    pen.restore()
-  }
-
-  // draws the 1 km squares, they show how the land and the lake stretch
-  private drawMesh(width: number, height: number): void {
-    const { pen } = this
-    // how far past the grid the screen goes, in km
-    const extra = Math.ceil(Math.max(width, height) / this.scale / 2)
-    const heat = this.heat(width, height)
-    // the lines across, with one long piece on each side of the grid
-    for (let row = -extra; row < ROWS + extra; row++) {
-      heat.add({ x: -extra, y: row }, { x: 0, y: row })
-      for (let column = 0; column < COLUMNS - 1; column++) heat.add({ x: column, y: row }, { x: column + 1, y: row })
-      heat.add({ x: COLUMNS - 1, y: row }, { x: COLUMNS + extra, y: row })
-    }
-    // the lines down
-    for (let column = -extra; column < COLUMNS + extra; column++) {
-      heat.add({ x: column, y: -extra }, { x: column, y: 0 })
-      for (let row = 0; row < ROWS - 1; row++) heat.add({ x: column, y: row }, { x: column, y: row + 1 })
-      heat.add({ x: column, y: ROWS - 1 }, { x: column, y: ROWS + extra })
-    }
-    pen.lineWidth = 1
-    heat.stroke(COLOURS.mesh, 0.32, 0.1)
-  }
-
-  // draws the streets, they stretch and get hot with the city
-  private drawStreets(width: number, height: number, size: number): void {
-    const { pen } = this
-    const heat = this.heat(width, height)
-    for (const street of this.streets) {
-      for (let i = 1; i < street.length; i++) heat.add(street[i - 1], street[i])
-    }
-    pen.lineWidth = 0.9 * size
-    pen.lineCap = "round"
-    heat.stroke(COLOURS.street, 0.62, 0.3)
-  }
-
-  // collects lines in 5 groups, from calm to hot, by how much longer they got
-  private heat(width: number, height: number) {
-    const { pen } = this
+    // 5 groups, from calm to very stretched, because one stroke for each is much faster than one for each street
     const groups = Array.from({ length: 5 }, () => new Path2D())
-    const add = (from: Point, to: Point) => {
-      const a = this.place(from)
-      const b = this.place(to)
-      // skip pieces that are off the screen
-      if (Math.max(a.x, b.x) < 0 || Math.min(a.x, b.x) > width || Math.max(a.y, b.y) < 0 || Math.min(a.y, b.y) > height) return
-      // how much longer this piece got
-      const growth = Math.hypot(b.x - a.x, b.y - a.y) / this.scale / Math.hypot(to.x - from.x, to.y - from.y)
-      // a tiny change is still calm
-      const group = groups[Math.min(4, Math.max(0, Math.floor((growth - 1.05) * 6)))]
-      group.moveTo(a.x, a.y)
-      group.lineTo(b.x, b.y)
-    }
-    // draws them, calm and hot say how strong the colours are
-    const stroke = (colour: string, calm: number, hot: number) => {
-      for (const [i, group] of groups.entries()) {
-        pen.strokeStyle = i === 0 ? colour : COLOURS.hot
-        pen.globalAlpha = i === 0 ? calm : hot + i * 0.13
-        pen.stroke(group)
-      }
-      pen.globalAlpha = 1
-    }
-    return { add, stroke }
-  }
-
-  // draws the heat around slow parts
-  private drawGlow(): void {
-    const { pen } = this
-    pen.save()
-    for (const [i, { from, to }] of this.tracks.entries()) {
-      const strength = Math.min(1, (this.now[i] - 1) / 1.5)
-      if (strength <= 0.01) continue
-      // one spot for every km, so long and short pieces are as bright
-      const km = Math.hypot(to.x - from.x, to.y - from.y)
-      const spots = Math.max(1, Math.round(km))
-      pen.globalAlpha = 0.3 * strength * Math.min(1, km / spots)
-      const reach = 4.2 * this.scale * (1 + strength * 0.4)
-      for (let s = 0; s < spots; s++) {
-        const along = (s + 0.5) / spots
-        const { x, y } = this.place({ x: from.x + (to.x - from.x) * along, y: from.y + (to.y - from.y) * along })
-        pen.drawImage(this.spark, x - reach, y - reach, reach * 2, reach * 2)
+    for (const street of streets) {
+      // the corner before this one, on the normal map and on the screen
+      let last = street[0]
+      let a = this.place(last)
+      for (const corner of street.slice(1)) {
+        const b = this.place(corner)
+        // how much longer this piece got
+        const growth = Math.hypot(b.x - a.x, b.y - a.y) / this.scale / Math.hypot(corner.x - last.x, corner.y - last.y)
+        // a tiny change is still calm
+        const group = groups[Math.min(4, Math.max(0, Math.floor((growth - 1.05) * 4)))]
+        group.moveTo(a.x, a.y)
+        group.lineTo(b.x, b.y)
+        last = corner
+        a = b
       }
     }
-    pen.restore()
+    pen.strokeStyle = COLOURS.street
+    pen.lineCap = "round"
+    for (const [i, group] of groups.entries()) {
+      pen.globalAlpha = strong * (1 - i * 0.13)
+      pen.lineWidth = wide * (1 - i * 0.1)
+      pen.stroke(group)
+    }
+    pen.globalAlpha = 1
   }
 
   // draws every bus and streetcar as a small light
@@ -523,7 +439,7 @@ export class MapView {
       pen.arc(x, y, size, 0, Math.PI * 2)
     }
     pen.fillStyle = COLOURS.vehicle
-    pen.globalAlpha = 0.75
+    pen.globalAlpha = 0.6
     pen.fill()
     pen.globalAlpha = 1
   }
@@ -534,8 +450,11 @@ export class MapView {
     const calm = new Path2D()
     const slow = new Path2D()
     const stopped = new Path2D()
+    // the stations on slow parts
+    const hot = new Set<string>()
     this.trackPoints = []
     for (const [i, { from, to }] of this.tracks.entries()) {
+      if (this.now[i] > 1.01) for (const name of this.map.tracks[i].slice(1)) hot.add(name)
       const path = this.now[i] <= 1.01 ? calm : this.stopped.has(i) ? stopped : slow
       // four short pieces, so the track bends with the city
       for (let s = 0; s <= 4; s++) {
@@ -547,41 +466,41 @@ export class MapView {
     }
     pen.lineCap = "round"
     pen.lineJoin = "round"
-    // a dark edge keeps the tracks apart from the streets
-    pen.strokeStyle = COLOURS.lake
-    pen.globalAlpha = 0.65
-    pen.lineWidth = 7 * size
+    // an edge in the colour of the city keeps the tracks apart from the streets
+    pen.strokeStyle = COLOURS.city
+    pen.lineWidth = 9 * size
     pen.stroke(calm)
-    pen.lineWidth = 13 * size
+    pen.lineWidth = 17 * size
     pen.stroke(slow)
     pen.stroke(stopped)
-    pen.globalAlpha = 1
+    // slow parts are about three times as thick
     pen.strokeStyle = COLOURS.track
-    pen.lineWidth = 2.6 * size
+    pen.lineWidth = 4.4 * size
     pen.stroke(calm)
     pen.strokeStyle = COLOURS.hot
-    pen.lineWidth = 7 * size
+    pen.lineWidth = 12 * size
     pen.stroke(slow)
     // round ends would fill the gaps
     pen.lineCap = "butt"
-    pen.setLineDash([5 * size, 4 * size])
+    pen.setLineDash([6 * size, 5 * size])
     pen.stroke(stopped)
     pen.setLineDash([])
-    // the stations, small beads in the calm colour so they show up on slow parts too
-    const beads = new Path2D()
+    // the stations are small holes in the track, a bit bigger on slow parts
+    const holes = new Path2D()
     const rings = new Path2D()
     for (const [name, station] of this.stations) {
       const { x, y } = this.place(station)
+      const slowHere = hot.has(name)
       // you can change lines at the bigger ones
-      const [path, round] = this.changes.has(name) ? [rings, 3.6 * size] : [beads, 2.3 * size]
+      const [path, round] = this.changes.has(name) ? [rings, (slowHere ? 5.4 : 4.2) * size] : [holes, (slowHere ? 2.4 : 1.1) * size]
       path.moveTo(x + round, y)
       path.arc(x, y, round, 0, Math.PI * 2)
     }
+    pen.fillStyle = COLOURS.city
+    pen.fill(holes)
     pen.fillStyle = COLOURS.track
-    pen.fill(beads)
-    pen.fillStyle = COLOURS.lake
     pen.fill(rings)
-    pen.strokeStyle = COLOURS.track
+    pen.strokeStyle = COLOURS.city
     pen.lineWidth = 2 * size
     pen.stroke(rings)
   }
@@ -623,7 +542,7 @@ export class MapView {
     for (const [line, [name, side]] of Object.entries(LINE_LABELS)) {
       const station = this.stations.get(name)
       const sides: Side[] = [side, side === "above" ? "below" : "above", "left", "right"]
-      const style = { gap: 18 * size, pixels: 12.5 * size, colour: COLOURS.text, fill: COLOURS.lake, edge: COLOURS.street }
+      const style = { gap: 18 * size, pixels: 12.5 * size, colour: COLOURS.text, fill: COLOURS.lake }
       if (station) this.write(`Line ${line}`, [this.place(station)], sides, style, width, true)
     }
   }
@@ -653,7 +572,7 @@ export class MapView {
   }
 
   // writes words in the clearest spot around a few places, and keeps them on the screen
-  // words without a tag get a dark edge, so you can read them on top of lines
+  // words without a tag get an edge in the colour of the city, so you can read them on top of lines
   private write(words: string, places: Point[], sides: Side[], style: Style, width: number, skip = false): void {
     const { pen } = this
     const { gap, pixels, colour, fill, edge } = style
@@ -685,8 +604,8 @@ export class MapView {
     // big letters are 0.7 high, so this puts them in the middle
     const y = box.y + pixels * 0.35
     if (!fill) {
-      pen.strokeStyle = COLOURS.lake
-      pen.lineWidth = 4
+      pen.strokeStyle = COLOURS.city
+      pen.lineWidth = 5
       pen.strokeText(words, box.x, y)
     }
     pen.fillStyle = colour
