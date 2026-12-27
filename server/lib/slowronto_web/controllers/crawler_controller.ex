@@ -41,5 +41,5 @@ defmodule SlowrontoWeb.CrawlerController do
   end
 
   # every page that belongs in search results, a demo does not
-  defp pages, do: [url(~p"/")]
+  defp pages, do: [url(~p"/"), url(~p"/how-it-works")]
 end

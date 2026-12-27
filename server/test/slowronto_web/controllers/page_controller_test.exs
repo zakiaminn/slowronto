@@ -140,6 +140,51 @@ defmodule SlowrontoWeb.PageControllerTest do
              ~w(/favicon.ico /images/favicon.svg /images/apple-touch-icon.png)
   end
 
+  test "the page about how we measure uses the numbers and words of the site", %{conn: conn} do
+    page = conn |> get(~p"/how-it-works") |> html_response(200)
+    # the numbers in the code that measures
+    assert page =~ "at least #{Slowronto.Subway.Delays.smallest_minutes()} minutes longer"
+    assert page =~ "about #{Slowronto.Subway.Trips.ride_minutes()} minutes"
+    assert page =~ "the last #{Slowronto.Subway.Trips.memory_minutes()} minutes"
+
+    # every short word it explains is one that the browser code really says
+    [_, list] = Regex.run(~r/<dl>(.*)<\/dl>/s, page)
+    [_long | short] = Regex.scan(~r/<dt>([^<]*)</, list, capture: :all_but_first)
+    browser = File.read!(Path.join(__DIR__, "../../../assets/js/words.ts"))
+    assert length(short) == 5
+    for [word] <- short, do: assert(browser =~ ~s(["#{word}"), word)
+  end
+
+  test "the page about how we measure is there for people who come from a search", %{conn: conn} do
+    page = conn |> get(~p"/how-it-works") |> html_response(200)
+    # one real heading, and the way to the map
+    assert [[heading]] = Regex.scan(~r/<h1>([^<]+)</, page, capture: :all_but_first)
+    assert heading =~ "How Slowronto measures subway delays"
+    assert page =~ ~s(<a href="/">)
+    # the example looks like news, so nobody may quote it
+    assert page =~ ~r/<div data-nosnippet>\s*<p>\s*For example, "14 minutes slower/
+    # it is only words, so it works without any code
+    refute page =~ "<script"
+    # its title and description are its own and not the ones of the map
+    home = conn |> get(~p"/") |> html_response(200)
+
+    for part <- [~r/<title>([^<]+)</, ~r/<meta name="description" content="([^"]+)"/] do
+      [_, here] = Regex.run(part, page)
+      [_, there] = Regex.run(part, home)
+      assert here != there
+      assert String.length(here) <= 160
+    end
+  end
+
+  test "every page says that we are not the TTC", %{conn: conn} do
+    for path <- ["/", "/how-it-works", "/?demo=line1"] do
+      page = conn |> get(path) |> html_response(200)
+      # once on each page, with the words that the licence asks for
+      assert length(String.split(page, "Slowronto is not affiliated with the TTC.")) == 2, path
+      assert page =~ "Contains information licensed under the Open Government Licence – Toronto."
+    end
+  end
+
   # nobody logs in, so we should not leave anything in the browser
   test "the home page sets no cookies", %{conn: conn} do
     # ask for the page

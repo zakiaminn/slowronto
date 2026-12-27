@@ -551,6 +551,64 @@ h2 {
   font-variant-numeric: tabular-nums;
 }
 
+/* a page with only words, it starts at the same edge as the small print under it */
+#words {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 24px 20px 48px;
+}
+
+@media (min-width: 900px) {
+  #words {
+    padding: 48px 32px 72px;
+  }
+}
+
+/* the heading is real letters here and not a drawing, so it needs a size */
+#words h1 {
+  margin: 28px 0 0;
+  font-size: clamp(2rem, 6vw, 2.75rem);
+  line-height: 1.15;
+  text-wrap: balance;
+}
+
+#words h2 {
+  margin-top: 40px;
+}
+
+/* the words are easy to read when lines are not too long */
+#words p,
+#words ol,
+#words dl {
+  max-width: 60ch;
+  margin: 12px 0 0;
+}
+
+/* the numbers line up with the rest of the words */
+#words ol {
+  padding-left: 1.4em;
+}
+
+#words li + li {
+  margin-top: 6px;
+}
+
+/* a word from the site, and under it what it means */
+#words dt {
+  margin-top: 14px;
+  font-weight: 700;
+}
+
+#words dd {
+  margin: 0;
+}
+
+/* links use the colour around them */
+#words a {
+  color: inherit;
+  text-underline-offset: 3px;
+}
+
 /* the small print, as wide as the words above it */
 footer {
   max-width: 1120px;

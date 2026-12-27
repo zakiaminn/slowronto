@@ -19,6 +19,10 @@ defmodule Slowronto.Subway.Trips do
   # a train that got to a platform longer ago than this was parked there, for example all night
   @parked 3600
 
+  # the same in minutes, for the page that explains how this works
+  def ride_minutes, do: div(@ride, 60)
+  def memory_minutes, do: div(@memory, 60)
+
   # turns the normal times of this hour into directions, one for each line and way to go
   def directions(times) do
     # where trains go from each platform, sorted so the answer is always the same
