@@ -1,4 +1,0 @@
-# Code Created by: Zaki Amin Ahmad
-# December 23, 2026
-# robots.txt
-# Tells search engines they can read the whole site
