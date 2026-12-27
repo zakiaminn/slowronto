@@ -4,7 +4,7 @@
  * Draws the city on the canvas and moves it smoothly when delays change
  */
 
-import { piecesBetween, shortToGrid, toGrid, toTracks, trackSlowness, vehicleToGrid } from "./city_map.ts"
+import { piecesBetween, shortToGrid, toGrid, toTracks, trackSlowness, turned, vehicleToGrid } from "./city_map.ts"
 import type { CityMap } from "./city_map.ts"
 import { CITY, LAKE } from "./city_outline.ts"
 import { boxesAround, clearest, isFree } from "./labels.ts"
@@ -205,7 +205,7 @@ export class MapView {
       const { from: a, to: b } = this.tracks[i]
       return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
     })
-    const [first, last] = [this.tracks[pieces[0]].from, this.tracks[pieces[pieces.length - 1]].to]
+    const [first, last] = [this.tracks[pieces[0]].from, this.tracks[pieces[pieces.length - 1]].to].map(turned)
     const flat = Math.abs(first.x - last.x) > 2 * Math.abs(first.y - last.y)
     // start in the middle, because the names are at the ends
     const middle = spots[Math.floor(spots.length / 2)]
@@ -345,8 +345,8 @@ export class MapView {
       return { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) }
     }
     const places = [...this.stations.values()]
-    const normal = box(places)
-    const swollen = box(places.map((place) => moved(this.grid, place.x, place.y)))
+    const normal = box(places.map(turned))
+    const swollen = box(places.map((place) => turned(moved(this.grid, place.x, place.y))))
     // the height that is left for the tracks
     const space = Math.max(120, height - above - below)
     // the normal map leaves room at the sides, so a swollen city really looks bigger
@@ -365,7 +365,7 @@ export class MapView {
 
   // turns a normal place into a place on the screen
   private place(point: Point): Point {
-    const { x, y } = moved(this.grid, point.x, point.y)
+    const { x, y } = turned(moved(this.grid, point.x, point.y))
     return { x: this.left + x * this.scale, y: this.top + y * this.scale }
   }
 
