@@ -16,6 +16,10 @@ The outside of every page: the title, the styles and the browser code --%>
       name="description"
       content="A live map of Toronto where distance is travel time. The city swells around subway delays."
     />
+    <%!-- a demo is made up, so search engines have to leave it out --%>
+    <meta :if={@demo?} name="robots" content="noindex" />
+    <%!-- the real address, so a link with extra parts at the end does not count as another page --%>
+    <link :if={not @demo?} rel="canonical" href={@address} />
     <%!-- what chat apps show when someone sends a link, they need full addresses --%>
     <meta property="og:type" content="website" />
     <meta property="og:title" content="Slowronto" />
@@ -23,7 +27,7 @@ The outside of every page: the title, the styles and the browser code --%>
       property="og:description"
       content="A live map of Toronto where distance is travel time. The city swells around subway delays."
     />
-    <meta property="og:url" content={url(~p"/")} />
+    <meta property="og:url" content={@address} />
     <%!-- the picture is the demo, so it says that the delay is made up --%>
     <meta property="og:image" content={url(~p"/images/preview.jpg")} />
     <meta property="og:image:width" content="1200" />
