@@ -14,6 +14,8 @@ import { COLOURS, FONT, smooth, SWELL_TIME, whenLettersLoad } from "./look.ts"
 import { STREETS } from "./streets.ts"
 import { moved, normalGrid, Warp } from "./warp.ts"
 import type { Point, Track } from "./warp.ts"
+import { closerFor, follow, goTo, keepInside, listenForZoom, WHOLE } from "./zoom.ts"
+import type { Area, Fingers, Zoom } from "./zoom.ts"
 
 // how long buses take to glide to a new place, in milliseconds
 const GLIDE_TIME = 2000
@@ -26,6 +28,11 @@ const LINE_LABELS: Record<string, [station: string, side: Side]> = {
   "5": ["Mount Dennis", "below"],
   "6": ["Humber College", "below"],
 }
+
+// how far a finger is off, in pixels
+const FINGER = 26
+// from this much closer there is room for the names of all stations
+const NAMES = 2.5
 
 // streets longer than this many km are main streets
 const MAIN_STREET = 9
@@ -161,12 +168,23 @@ export class MapView {
   private top = 0
   // the first and the last line of pixels that no words or buttons of the page cover, and the last column
   private open = [0, 0, 0]
+  // how close we are, right now and soon, and where the tracks are on the whole map
+  private zoom = WHOLE
+  private zoomGoal = WHOLE
+  private tracksAt: Area = { left: 0, right: 0, top: 0, bottom: 0 }
+  // hears it when we start or stop being close, and gives back where the button for the way back is
+  private readonly onClose: (close: boolean) => Box | null
+  private button: Box | null = null
+  // what it heard last
+  private told = false
 
-  constructor(canvas: HTMLCanvasElement, map: CityMap) {
+  constructor(canvas: HTMLCanvasElement, map: CityMap, onClose: (close: boolean) => Box | null) {
     this.canvas = canvas
+    this.onClose = onClose
     // every browser we support has this
     this.pen = canvas.getContext("2d") as CanvasRenderingContext2D
     this.setMap(map)
+    listenForZoom(canvas, this)
     // draw again when the screen changes size, and when our letters are here
     new ResizeObserver(() => this.plan()).observe(canvas)
     whenLettersLoad(() => this.plan())
@@ -249,7 +267,53 @@ export class MapView {
   // marks a station on the map, or none with null
   select(station: string | null): void {
     this.selected = station
+    const place = station && this.stations.get(station)
+    // when we are close, bring the station to the middle of what the box leaves free
+    if (place && this.isClose) this.comeTo(this.place(place), this.zoomGoal.by)
     this.plan()
+  }
+
+  // true when we are closer than the whole city
+  get isClose(): boolean {
+    return this.zoomGoal.by > 1.01
+  }
+
+  // follows two fingers or the mouse, right away
+  zoomWith(from: Fingers, to: Fingers): void {
+    this.zoom = keepInside(follow(this.zoom, from, to), this.tracksAt, this.free([0, 0]))
+    this.zoomGoal = this.zoom
+    this.plan()
+  }
+
+  // glides until a spot of the screen is in the middle of what the box leaves free
+  private comeTo(spot: Point, by: number): void {
+    this.zoomGoal = keepInside(goTo(this.zoom, spot, by, this.free(this.coveredGoal)), this.tracksAt, this.free([0, 0]))
+    this.plan()
+  }
+
+  // goes back to the whole city
+  showAll(): void {
+    this.zoomGoal = WHOLE
+    this.plan()
+  }
+
+  // goes closer when a finger cannot tell the stations here apart, and says if it did
+  goCloser(x: number, y: number): boolean {
+    const away = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
+    const near = [...this.stations.values()].map((station) => this.place(station)).sort((a, b) => away(a, { x, y }) - away(b, { x, y }))
+    const others = near.slice(1).filter((other) => away(other, { x, y }) < FINGER)
+    // how far the closest station is from the one next to it
+    const by = closerFor(Math.min(...others.map((other) => away(near[0], other))), this.zoom.by)
+    if (by === null) return false
+    this.comeTo({ x, y }, by)
+    return true
+  }
+
+  // the part of the screen that nothing covers
+  private free([below, right]: number[]): Area {
+    const { clientWidth, clientHeight } = this.canvas
+    const [top, bottom] = this.edges
+    return { left: 0, right: clientWidth - right, top, bottom: clientHeight - bottom - below }
   }
 
   // says how much room the words at the top and the buttons at the bottom need
@@ -266,8 +330,10 @@ export class MapView {
 
   // finds the station closest to a place on the screen, or null if none is near
   stationAt(x: number, y: number): string | null {
-    // a finger is about this many pixels off
-    let closest = 26
+    // the words and the buttons cover the map when we are close
+    const [top, bottom] = this.bands()
+    if (this.isClose && (y < top || y > bottom)) return null
+    let closest = FINGER
     let found: string | null = null
     for (const [name, station] of this.stations) {
       const place = this.place(station)
@@ -285,15 +351,17 @@ export class MapView {
     canvas.width = width * 2
     canvas.height = height * 2
     // remember how the screen looks
-    const { pen, scale, left, top, open, selected } = this
+    const { pen, scale, left, top, open, selected, zoom, tracksAt } = this
     // draw on the picture instead, without the mark for the open station
     this.pen = canvas.getContext("2d") as CanvasRenderingContext2D
     this.pen.scale(2, 2)
     this.selected = null
+    // always the whole city, zoom 1 also means that there is no button
+    this.zoom = WHOLE
     this.fit(width, height, above, below)
     this.draw(performance.now(), width, height)
     // go back to the screen
-    Object.assign(this, { pen, scale, left, top, open, selected })
+    Object.assign(this, { pen, scale, left, top, open, selected, zoom, tracksAt })
     return canvas
   }
 
@@ -324,11 +392,18 @@ export class MapView {
       this.grid = this.warp.swell(this.now, this.grid)
     }
     // move the tracks a bit closer to where they should be, or all the way when it is almost there
-    const close = this.coveredGoal.every((goal, i) => Math.abs(goal - this.covered[i]) < 1)
-    this.covered =
-      this.still.matches || close
-        ? this.coveredGoal
-        : this.covered.map((covered, i) => covered + (this.coveredGoal[i] - covered) * 0.18)
+    const glide = (now: number[], goal: number[], almost: number) =>
+      this.still.matches || goal.every((end, i) => Math.abs(end - now[i]) < almost) ? goal : now.map((at, i) => at + (goal[i] - at) * 0.18)
+    // while we are close the box only covers the map, because making everything smaller would lose our spot
+    if (!this.isClose) this.covered = glide(this.covered, this.coveredGoal, 1)
+    const [by, x, y] = glide([this.zoom.by, this.zoom.x, this.zoom.y], [this.zoomGoal.by, this.zoomGoal.x, this.zoomGoal.y], 0.01)
+    this.zoom = { by, x, y }
+    const arrived = by === this.zoomGoal.by && x === this.zoomGoal.x && y === this.zoomGoal.y && (this.isClose || this.covered === this.coveredGoal)
+    // tell the page, so it can show the way back
+    if (this.told !== this.isClose) {
+      this.told = this.isClose
+      this.button = this.onClose(this.told)
+    }
     // draw it between the words and the buttons
     const { clientWidth: width, clientHeight: height } = this.canvas
     this.resize(width, height)
@@ -338,7 +413,7 @@ export class MapView {
     this.draw(time, width, height)
     // keep going until everything has arrived
     const gliding = !this.still.matches && time - this.vehiclesAt < GLIDE_TIME
-    if (t < 1 || gliding || this.covered !== this.coveredGoal) this.plan()
+    if (t < 1 || gliding || !arrived) this.plan()
   }
 
   // gives the canvas as many pixels as the screen has
@@ -379,6 +454,24 @@ export class MapView {
     const spare = space - (swollen.bottom - swollen.top) * this.scale
     this.top = above + spare * 0.35 - swollen.top * this.scale
     this.open = [above, height - below, width]
+    // remember where the tracks are on the whole map, and then go closer
+    const { left, top, scale } = this
+    this.tracksAt = {
+      left: left + swollen.left * scale,
+      right: left + swollen.right * scale,
+      top: top + swollen.top * scale,
+      bottom: top + swollen.bottom * scale,
+    }
+    const { by, x, y } = this.zoom
+    this.scale = scale * by
+    this.left = left * by + x
+    this.top = top * by + y
+  }
+
+  // the first and the last line of pixels of the map when we are close, the words and the buttons get the rest
+  private bands(): [top: number, bottom: number] {
+    const [top, bottom] = this.edges
+    return [top - 16, this.canvas.clientHeight - bottom + 12]
   }
 
   // turns a normal place into a place on the screen
@@ -399,11 +492,27 @@ export class MapView {
     this.fill(this.lake, COLOURS.lake)
     this.drawStreets(this.small, 0.8 * size, 0.5)
     this.drawStreets(this.main, 1.6 * size, 0.85)
-    this.drawVehicles(time, size)
-    this.drawTracks(size)
-    this.drawSelected(size)
-    // the words stay out from under the station box
-    this.drawLabels(this.open[2], size)
+    // lines and stations get a bit bigger when we are close
+    const bigger = size * Math.min(1.7, this.zoom.by ** 0.3)
+    this.drawVehicles(time, bigger)
+    this.drawTracks(bigger)
+    this.drawSelected(bigger)
+    // the words stay out from under the station box, and when we are close the map does not move out of its way
+    this.drawLabels(this.zoom.by > 1.01 ? width - this.coveredGoal[1] : this.open[2], size)
+    if (this.zoom.by > 1) this.drawBands(width, height)
+  }
+
+  // covers the map behind the words and the buttons when we are close, or nobody could read them
+  private drawBands(width: number, height: number): void {
+    const { pen } = this
+    const [top, bottom] = this.bands()
+    // comes in slowly at the start
+    pen.globalAlpha = Math.min(1, (this.zoom.by - 1) * 3)
+    pen.fillStyle = COLOURS.outside
+    pen.fillRect(0, 0, width, top)
+    pen.fillStyle = COLOURS.lake
+    pen.fillRect(0, bottom, width, height - bottom)
+    pen.globalAlpha = 1
   }
 
   // the outline of a shape on the screen
@@ -536,7 +645,8 @@ export class MapView {
   // writes the minutes beside each slow part, the open station, and the names of stations and lines
   // every label looks for a clear spot, so the most important ones go first
   private drawLabels(width: number, size: number): void {
-    this.words = []
+    // nothing goes under the button
+    this.words = this.button && this.zoom.by > 1 ? [this.button] : []
     // the names we already wrote
     const written = new Set<string>()
     // the most important slow part gets its minutes and its names before anything else
@@ -544,8 +654,9 @@ export class MapView {
       this.writeMinutes(0, width, size)
       this.writeEnds(0, width, size, written)
     }
-    // the open station
-    if (this.selected && !written.has(this.selected)) this.writeStation(this.selected, [...ABOVE, ...BELOW], 21, width, size)
+    // the open station, when we are close its name goes beside it like all others, or it could look like the name of the next one
+    const near: Side[] = this.zoom.by >= NAMES ? ["right", "left"] : []
+    if (this.selected && !written.has(this.selected)) this.writeStation(this.selected, [...near, ...ABOVE, ...BELOW], 21, width, size)
     if (this.selected) written.add(this.selected)
     // the minutes of the other slow parts come before any of their names, because the minutes matter more
     for (let i = 1; i < this.labels.length; i++) this.writeMinutes(i, width, size)
@@ -555,6 +666,13 @@ export class MapView {
       const sides: Side[] = [side, side === "above" ? "below" : "above", "left", "right"]
       const style = { gap: 16 * size, pixels: 14 * size, colour: COLOURS.text, edge: COLOURS.city }
       if (station) this.write(`Line ${line}`, [this.place(station)], sides, style, width, { skip: true })
+    }
+    // the names of all stations when there is room for them, the ones where you can change lines first
+    if (this.zoom.by >= NAMES) {
+      const names = [...this.stations.keys()].filter((name) => !written.has(name))
+      for (const name of names.sort((a, b) => Number(this.changes.has(b)) - Number(this.changes.has(a)))) {
+        this.writeStation(name, ["right", "left", "below", "above", ...CORNERS], 12, width, size, true)
+      }
     }
     this.nameParts(width, size)
   }
@@ -642,14 +760,23 @@ export class MapView {
   // and the words never go closer to one of the others than to their own places
   private write(words: string, places: Point[], sides: Side[], style: Style, width: number, options: Options = {}): void {
     const { skip = false, corners = false, others = [] } = options
-    const { width: wide, height: high } = this.boxFor(words, places[0], style)
+    // when we are close, words only go next to places that are still on the screen
+    const [top, low] = this.bands()
+    // an open station box covers the lowest part, it starts about 30 pixels under the room we made for it
+    const bottom = Math.min(low, low + 30 - this.coveredGoal[0])
+    const seen = this.zoom.by > 1.01 ? places.filter(({ x, y }) => x > 0 && x < width && y > top && y < bottom) : places
+    if (seen.length === 0) return
+    const { width: wide, height: high } = this.boxFor(words, seen[0], style)
     // stay a bit away from the sides of the screen
     const most = width - wide / 2 - 4
-    const around = (some: Side[]) => places.flatMap((at) => boxesAround(at, some, style.gap, wide, high))
+    const around = (some: Side[]) => seen.flatMap((at) => boxesAround(at, some, style.gap, wide, high))
     // the corners touch the track, so they come after every place on a side
     const boxes = [...around(sides), ...(corners ? around(CORNERS) : [])].map((box) => ({ ...box, x: Math.min(most, Math.max(wide / 2 + 4, box.x)) }))
     const own = boxes.filter((box) => others.length === 0 || distanceTo(box, places) < distanceTo(box, others))
-    const box = clearest(own.length > 0 ? own : boxes, this.words, this.trackPoints)
+    // when we are close, half a word at the edge of the map helps nobody
+    const whole = this.zoom.by > 1.01 ? own.filter(({ y }) => y - high / 2 > top && y + high / 2 < bottom) : own
+    if (skip && whole.length === 0) return
+    const box = clearest(whole.length > 0 ? whole : own.length > 0 ? own : boxes, this.words, this.trackPoints)
     // some words are better left out than written over others
     if (skip && !isFree(box, this.words)) return
     this.put(words, box, style)

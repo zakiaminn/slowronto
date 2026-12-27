@@ -30,6 +30,8 @@ The home page: the map fills the screen and the same news in words is under it -
     <div id="controls">
       <%!-- says that the picture is being saved --%>
       <p id="share-result" role="status"></p>
+      <%!-- only there when people are closer than the whole city --%>
+      <button id="whole" type="button" hidden>Whole city</button>
       <%!-- how every line is doing, app.ts fills this in --%>
       <ul id="strip" aria-label="All lines"></ul>
       <label for="station" class="only-heard">Station</label>

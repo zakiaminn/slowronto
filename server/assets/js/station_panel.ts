@@ -24,6 +24,8 @@ export class StationPanel {
   private readonly panel = part("panel")
   // true on phones and small tablets
   private readonly narrow = window.matchMedia(NARROW)
+  // true when people use a finger and not a mouse
+  private readonly finger = window.matchMedia("(pointer: coarse)")
   // the station that is open, or null
   private open: string | null = null
   // the newest data, app.ts gives it to us
@@ -37,7 +39,18 @@ export class StationPanel {
     this.picker.addEventListener("change", () => this.show(this.picker.value || null))
     // tapping the map near a station
     const canvas = part<HTMLCanvasElement>("map")
-    canvas.addEventListener("click", (event) => this.show(view.stationAt(event.offsetX, event.offsetY)))
+    canvas.addEventListener("click", ({ offsetX, offsetY }) => {
+      const station = view.stationAt(offsetX, offsetY)
+      // downtown a finger covers many stations, so the first tap goes closer and the next one picks
+      if (station && this.finger.matches && view.goCloser(offsetX, offsetY)) return
+      this.show(station)
+    })
+    // the way back to the whole city
+    part("whole").addEventListener("click", () => {
+      view.showAll()
+      // this button goes away now, so the keyboard goes on from the list
+      this.picker.focus({ preventScroll: true })
+    })
     // show a hand when a mouse is near a station
     canvas.addEventListener("pointermove", (event) => {
       if (event.pointerType !== "mouse") return
@@ -88,11 +101,11 @@ export class StationPanel {
     // keep the list the same as the map, a station on two lines is already right if it was picked
     if (this.picker.value !== (station ?? "")) this.picker.value = station ?? ""
     this.panel.hidden = station === null
-    // the map starts moving together with the box
-    this.makeRoom()
-    this.view.select(station)
     // the arrivals come with the next tick, so do one now
     this.tick()
+    // the map starts moving together with the box, now that we know how high it is
+    this.makeRoom()
+    this.view.select(station)
   }
 
   // the map moves away from the box, up on phones and to the left on wide screens

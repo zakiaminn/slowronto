@@ -8,6 +8,7 @@ import { bar, fillStrip } from "./bar.ts"
 import type { CityMap } from "./city_map.ts"
 import { connect } from "./connection.ts"
 import { demoFrom } from "./demo.ts"
+import type { Box } from "./labels.ts"
 import { delaysNow, nothingYet, sayFeed, vehiclesNow, worstLine } from "./live_data.ts"
 import type { Delay, FeedName } from "./live_data.ts"
 import { MapView } from "./map_view.ts"
@@ -108,6 +109,17 @@ function showStatus(): void {
   refill("alerts", others, item)
 }
 
+// shows the button that goes back to the whole city, and says where it is so no words go under it
+function showWayBack(close: boolean): Box | null {
+  const button = part("whole")
+  button.hidden = !close
+  if (!close) return null
+  const { left, top, width, height } = button.getBoundingClientRect()
+  const map = part("map").getBoundingClientRect()
+  // words have their place in the middle
+  return { x: left - map.left + width / 2, y: top - map.top + height / 2, width, height }
+}
+
 // gets the stations and tracks from our server
 async function fetchMap(cache: RequestCache): Promise<CityMap> {
   const answer = await fetch("/map.json", { cache })
@@ -140,7 +152,7 @@ async function renewMap(): Promise<void> {
 async function loadMap(): Promise<void> {
   try {
     const map = await fetchMap("default")
-    const view = new MapView(part<HTMLCanvasElement>("map"), map)
+    const view = new MapView(part<HTMLCanvasElement>("map"), map, showWayBack)
     loaded = { map, view, panel: new StationPanel(map, view) }
   } catch (error) {
     // write down why, tell the person and try again soon

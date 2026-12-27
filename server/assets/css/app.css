@@ -59,6 +59,8 @@ body {
   display: block;
   width: 100%;
   height: 100%;
+  /* one finger scrolls the page, and two fingers are for zoom.ts */
+  touch-action: pan-y;
 }
 
 /* the name and the sentence sit on top of the map */
@@ -343,6 +345,24 @@ h1 {
   background: var(--text);
   color: var(--lake);
   font-weight: 700;
+}
+
+/* the way back to the whole city, on the other side */
+#controls #whole {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 10px);
+}
+
+/* hidden has to win over the styles of buttons, and on phones the station box covers this spot */
+#controls #whole[hidden] {
+  display: none;
+}
+
+@media (max-width: 1039px) {
+  #screen:has(#panel:not([hidden])) #whole {
+    visibility: hidden;
+  }
 }
 
 /* nothing to say means nothing to see */
