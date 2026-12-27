@@ -20,7 +20,7 @@ The outside of every page: the title, the styles and the browser code --%>
     <%!-- what chat apps show when someone sends a link, they need full addresses --%>
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Slowronto" />
-    <meta property="og:title" content="Slowronto" />
+    <meta property="og:title" content={@title} />
     <meta property="og:description" content={@description} />
     <meta property="og:url" content={@address} />
     <%!-- the picture is the demo, so it says that the delay is made up --%>
@@ -33,7 +33,7 @@ The outside of every page: the title, the styles and the browser code --%>
     />
     <meta name="twitter:card" content="summary_large_image" />
     <%!-- the name of the site for search engines, this is data and not code, so browsers never run it --%>
-    <script :if={not @demo?} type="application/ld+json">
+    <script :if={@map? and not @demo?} type="application/ld+json">
       <%= site_name() %>
     </script>
     <%!-- the icon for old browsers, new browsers and iPhones --%>
@@ -53,12 +53,18 @@ The outside of every page: the title, the styles and the browser code --%>
     <link rel="stylesheet" href={~p"/fonts/overpass.css"} />
     <%!-- our styles --%>
     <link rel="stylesheet" href={~p"/assets/css/app.css"} />
-    <%!-- our browser code, it runs after the page loads --%>
-    <script defer src={~p"/assets/js/app.js"}>
+    <%!-- our browser code, it runs after the page loads and only the page with the map needs it --%>
+    <script :if={@map?} defer src={~p"/assets/js/app.js"}>
     </script>
   </head>
   <body>
     <%!-- the page itself goes here --%>
     {@inner_content}
+    <%!-- where the data comes from --%>
+    <footer>
+      <p>Slowronto is not affiliated with the TTC.</p>
+      <p>Contains information licensed under the Open Government Licence – Toronto.</p>
+      <p><a href="https://github.com/zakiaminn/slowronto">See the code</a></p>
+    </footer>
   </body>
 </html>

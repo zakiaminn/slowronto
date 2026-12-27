@@ -45,6 +45,14 @@ defmodule SlowrontoWeb.CrawlerControllerTest do
     end
   end
 
+  test "people can get to every page in the sitemap from the home page", %{conn: conn} do
+    home = conn |> get("/") |> html_response(200)
+
+    for address <- addresses(conn), %{path: path} = URI.parse(address), path != "/" do
+      assert home =~ ~s(<a href="#{path}">), path
+    end
+  end
+
   test "they answer whatever kind of file is asked for", %{conn: conn} do
     # some search engines only ask for web pages, and some for anything
     for kind <- ["text/html", "*/*", "application/xml", "text/plain"],

@@ -1,0 +1,77 @@
+<%!-- Code Created by: Zaki Amin Ahmad
+December 27, 2026
+how.html.heex
+The page that explains how we measure a delay, what the words on the site mean and what we cannot tell --%>
+
+<main id="words">
+  <%!-- the way back goes first, because many people come here from a search --%>
+  <p><a href={~p"/"}>See the live map</a></p>
+  <h1>How Slowronto measures subway delays</h1>
+  <p>
+    The live TTC data says when the next trains come. It does not say how late they are, and a train that is stuck always looks a few minutes away. So we follow the trains and measure how long a trip really takes.
+  </p>
+
+  <h2>How we find a delay</h2>
+  <ol>
+    <li>
+      Every 30 seconds we get the newest arrival times and see which train got to which station.
+    </li>
+    <li>
+      From every station we measure a short trip: the wait for a train, and then a ride that normally takes about {@ride} minutes.
+    </li>
+    <li>We compare that with the TTC schedule for the same hour and the same kind of day.</li>
+    <li>
+      One odd number must not move the map, so we use the middle value of the last {@memory} minutes.
+    </li>
+    <li>
+      When a trip takes at least {@smallest} minutes longer than normal, it goes on the map.
+    </li>
+  </ol>
+  <%!-- an example, search engines must not quote it because it looks like news --%>
+  <div data-nosnippet>
+    <p>
+      For example, "14 minutes slower than normal between Eglinton and Union" means that you lose 14 minutes on that trip, with the wait for the train in it.
+    </p>
+  </div>
+
+  <h2>What the words mean</h2>
+  <dl>
+    <dt>No delays over {@smallest} minutes</dt>
+    <dd>We measured the line and it is fine. There can still be a smaller delay.</dd>
+    <dt>No service</dt>
+    <dd>The TTC says so in an alert. We never guess this from missing trains.</dd>
+    <dt>See alert</dt>
+    <dd>The TTC warns about a delay that we did not measure ourselves.</dd>
+    <dt>Measuring</dt>
+    <dd>Trains are running, but we did not see enough of them yet.</dd>
+    <dt>No data</dt>
+    <dd>We cannot see any trains, so we cannot tell. The line can be running anyway.</dd>
+    <dt>Closed</dt>
+    <dd>No trains are planned right now, for example at night.</dd>
+  </dl>
+
+  <h2>Why the city changes its shape</h2>
+  <p>
+    On the map, distance is travel time. When a trip takes longer, the places on the way move further apart. The drawing stretches less than the real delay, because the map would fold over itself, and places close to a delay move a bit too. The drawing gives you the feeling, and the minutes next to it are what we measured.
+  </p>
+
+  <h2>What we cannot tell</h2>
+  <p>
+    There are no useful live arrivals for Lines 5 and 6. For those two we only show what the TTC alerts say.
+  </p>
+  <p>
+    A delay shows up about 10 minutes after it starts, and stays for 10 to 20 minutes after it ends. A train has to finish a trip before we know how long it took.
+  </p>
+  <p>
+    That is also why we do not always say the same as the TTC, and we can be wrong. If a lot depends on your trip, look at the
+    <a href="https://www.ttc.ca/service-alerts">service alerts of the TTC</a> too.
+  </p>
+
+  <h2>Where the data comes from</h2>
+  <p>
+    The arrivals, the alerts and the places of the buses and streetcars come from the live feeds of the TTC. The normal times come from its schedule on Toronto Open Data, and we look for a new one every day.
+  </p>
+  <p>
+    You can <a href="https://github.com/zakiaminn/slowronto">read all the code</a>, also the part that measures.
+  </p>
+</main>

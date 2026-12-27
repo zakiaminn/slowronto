@@ -7,7 +7,8 @@ defmodule SlowrontoWeb.PageController do
   # use the shared controller setup
   use SlowrontoWeb, :controller
 
-  # a shorter name for the module that says how the subway is doing
+  # shorter names for the modules that measure delays and say how the subway is doing
+  alias Slowronto.Subway.{Delays, Trips}
   alias SlowrontoWeb.Words
 
   # what a demo says until the browser code plays it, real news next to a made-up delay would be confusing
@@ -23,6 +24,8 @@ defmodule SlowrontoWeb.PageController do
     demo? = demo?(conn)
 
     conn
+    # this page has the map, so it needs the browser code
+    |> assign(:map?, true)
     # root.html.heex tells search engines to leave a demo out
     |> assign(:demo?, demo?)
     # the name on the browser tab, search engines show it too
@@ -37,6 +40,26 @@ defmodule SlowrontoWeb.PageController do
     |> put_resp_header("cache-control", "no-store")
     # send back home.html.heex
     |> render(:home)
+  end
+
+  # the page that explains how we measure delays, it is only words
+  def how(conn, _params) do
+    conn
+    |> assign(:map?, false)
+    |> assign(:demo?, false)
+    |> assign(:title, "How Slowronto measures subway delays")
+    |> assign(
+      :description,
+      "The live TTC data does not say how late a train is. Slowronto follows the trains and compares " <>
+        "each trip with the schedule. Read how, and when it can be wrong."
+    )
+    |> assign(:address, url(~p"/how-it-works"))
+    # the numbers come from the code that measures, so the page is always right about them
+    |> assign(:smallest, Delays.smallest_minutes())
+    |> assign(:ride, Trips.ride_minutes())
+    |> assign(:memory, Trips.memory_minutes())
+    # send back how.html.heex
+    |> render(:how)
   end
 
   # true if the address asks for a made-up delay, like /?demo=line1
