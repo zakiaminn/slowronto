@@ -7,6 +7,8 @@ What Slowronto is, how to run it, and how to put it on a server -->
 
 A live map of Toronto where distance is travel time. When a subway line slows down, the city swells around the delay and the name stretches too.
 
+**See it live at [slowronto.com](https://slowronto.com).**
+
 <img src="docs/laptop.jpg" alt="The map on a laptop. The city swells around Line 1 between Eglinton and Union, with a label that says 39 min slower and a note that the delay is made up." width="620"> <img src="docs/demo.jpg" alt="The same map on a phone." width="179">
 
 These pictures are the demo at `/?demo=line1`. The real map shows live buses, streetcars, alerts and the next trains at each station. It also measures how much slower than normal each part of the subway is, and swells the city when a trip takes at least 10 minutes longer.
