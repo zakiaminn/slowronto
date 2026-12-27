@@ -45,9 +45,12 @@ defmodule Slowronto.ScheduleZip do
 
     # let the test replace any of the files
     files = Map.merge(files, Keyword.get(opts, :files, %{}))
-    # a new name each time so tests never share a zip
+    # a new name each time so tests never share a zip, also when two test runs go at the same time
     path =
-      Path.join(System.tmp_dir!(), "slowronto-test-#{System.unique_integer([:positive])}.zip")
+      Path.join(
+        System.tmp_dir!(),
+        "slowronto-test-#{System.pid()}-#{System.unique_integer([:positive])}.zip"
+      )
 
     # the zip tool wants its own kind of text
     entries = for {name, text} <- files, do: {String.to_charlist(name), text}

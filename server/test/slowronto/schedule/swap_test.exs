@@ -12,8 +12,13 @@ defmodule Slowronto.Schedule.SwapTest do
   alias Slowronto.Schedule.Importer
 
   setup do
-    # a new database file just for this test
-    path = Path.join(System.tmp_dir!(), "slowronto-swap-#{System.unique_integer([:positive])}.db")
+    # a new database file just for this test, also when two test runs go at the same time
+    path =
+      Path.join(
+        System.tmp_dir!(),
+        "slowronto-swap-#{System.pid()}-#{System.unique_integer([:positive])}.db"
+      )
+
     # make the empty file first so the connections do not fight over it
     :ok = Ecto.Adapters.SQLite3.storage_up(database: path)
     # start it with real connections
