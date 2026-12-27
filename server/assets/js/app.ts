@@ -4,10 +4,10 @@
  * Where the browser code starts, it connects the map, the words and the live data
  */
 
+import { bar, fillStrip } from "./bar.ts"
 import type { CityMap } from "./city_map.ts"
 import { connect } from "./connection.ts"
 import { demoFrom } from "./demo.ts"
-import { glyph } from "./glyph.ts"
 import { delaysNow, nothingYet, sayFeed, vehiclesNow, worstLine } from "./live_data.ts"
 import type { Delay, FeedName } from "./live_data.ts"
 import { MapView } from "./map_view.ts"
@@ -30,6 +30,8 @@ const DEMO_WAIT = 1200
 
 // the made-up delay from the address, or null for the real map
 const demo = demoFrom(window.location.search)
+// the part of it that already started, a demo begins with no delay at all
+let played: Delay[] | null = demo ? [] : null
 // the newest data
 let data = nothingYet()
 // true while the connection is open
@@ -82,24 +84,16 @@ function showStatus(): void {
   drawn = vehicles
   // a demo plays its own delay
   if (!demo) showDelays(delaysNow(data, now), worstLine(data, now), sayHeadline(data, now))
-  const lines = sayLines(loaded.map, data, demo, now)
+  const lines = sayLines(loaded.map, data, played, now)
   // the strip under the map, every line goes to its place in the list
-  refill("strip", lines, ({ line, short, look, slowness }) => {
-    const link = document.createElement("a")
-    link.href = `#line-${line}`
-    link.className = look
-    link.append(make("span", `Line ${line}`, "name"), glyph(look, slowness), make("span", short, "short"))
-    const cell = document.createElement("li")
-    cell.append(link)
-    return cell
-  })
+  fillStrip(part("strip"), lines)
   refill("lines", lines, ({ line, title, look, slowness, state, alerts }) => {
-    // the drawing, the name, how it is doing, and its alerts
+    // the bar, the name, how it is doing, and its alerts
     const words = document.createElement("div")
     words.append(make("h3", title), make("p", state), ...alerts.map((alert) => make("p", alert, "alert")))
     const row = document.createElement("li")
     row.id = `line-${line}`
-    row.append(glyph(look, slowness), words)
+    row.append(bar(look, slowness), words)
     return row
   })
   // alerts about anything else, a demo has none
@@ -164,7 +158,12 @@ async function loadMap(): Promise<void> {
     setHeadline("Everything is on schedule.")
     // stretch the name for the made-up part and not for the whole line, because this shows what it can do
     const slowest = Math.max(...demo.map((delay) => delay.slowness))
-    setTimeout(() => showDelays(demo, slowest, demo.map(sayDelay).join(" ")), DEMO_WAIT)
+    setTimeout(() => {
+      played = demo
+      showDelays(demo, slowest, demo.map(sayDelay).join(" "))
+      // the bars grow together with the city
+      showStatus()
+    }, DEMO_WAIT)
   }
 }
 
