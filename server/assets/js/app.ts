@@ -9,21 +9,15 @@ import type { CityMap } from "./city_map.ts"
 import { connect } from "./connection.ts"
 import { demoFrom } from "./demo.ts"
 import type { Box } from "./labels.ts"
-import { delaysNow, nothingYet, sayFeed, vehiclesNow, worstLine } from "./live_data.ts"
-import type { Delay, FeedName } from "./live_data.ts"
+import { delaysNow, nothingYet, vehiclesNow, worstLine } from "./live_data.ts"
+import type { Delay } from "./live_data.ts"
 import { MapView } from "./map_view.ts"
 import { make, part, refill, setText } from "./page.ts"
 import { sharePicture } from "./share.ts"
 import { StationPanel } from "./station_panel.ts"
 import { NameView } from "./wordmark.ts"
-import { otherAlerts, sayDelay, sayHeadline, sayLines, sayVehicles } from "./words.ts"
+import { otherAlerts, sayDelay, sayFresh, sayHeadline, sayLines, sayVehicles } from "./words.ts"
 
-// what people see for each feed
-const FEED_LABELS: Record<FeedName, string> = {
-  subway_trips: "Subway arrivals",
-  subway_alerts: "Subway alerts",
-  surface_vehicles: "Bus and streetcar locations",
-}
 // how long to wait before trying to load the map again, in milliseconds
 const TRY_AGAIN = 5000
 // how long the demo shows the normal map before the delay starts, in milliseconds
@@ -63,16 +57,14 @@ function setHeadline(text: string): void {
 // makes one item for a list
 const item = (text: string) => make("li", text)
 
-// shows how the connection, each feed and each line are doing
+// shows how the live data and each line are doing
 function showStatus(): void {
   // the time on this phone
   const now = Date.now()
-  // say if we are connected
-  setText("connection", connected ? "Connected" : "Not connected, trying again")
-  // say how old each feed is
-  for (const feed of Object.keys(FEED_LABELS) as FeedName[]) {
-    setText(feed, `${FEED_LABELS[feed]}: ${sayFeed(data, feed, now)}`)
-  }
+  // say if the data is live, and how old it is
+  const [state, age] = sayFresh(data, connected, now)
+  setText("fresh", state)
+  setText("age", age)
   setText("vehicles", sayVehicles(data, now))
   // say it when there is no schedule for today
   part("guessing").hidden = !data.guessing

@@ -84,35 +84,21 @@ The home page: the map fills the screen and the same news in words is under it -
     <section id="about">
       <%!-- what the map means --%>
       <h2>How to read the map</h2>
-      <p>When everything runs on time, this is a normal map of Toronto.</p>
       <p>
-        When a subway line slows down, trips take longer, so the map puts those places further apart. The city swells around the slow part, and the name swells too.
-      </p>
-      <p>
-        The thin lines are streets with a bus or streetcar. The small lights are the ones driving right now.
+        Distance on this map is travel time. When a subway line slows down, its stations move further apart, the city swells around them and the name gets longer. The thin lines are streets with a bus or streetcar, and the
+        <span id="vehicles"></span> small lights are the ones driving right now.
       </p>
       <p><a href="/?demo=line1">See what a 39 minute delay does</a></p>
       <p><a href={~p"/how-it-works"}>How we measure a delay</a></p>
-
-      <%!-- how old the data is, app.ts fills this in --%>
-      <h2>Live data</h2>
-      <%!-- this is about the connection of one browser, so search engines must not quote it --%>
+      <%!-- how old the data is, app.ts fills this in, and search engines must not quote it because it is about one browser --%>
+      <%!-- screen readers only hear when the first part changes, the age changes every second --%>
       <div data-nosnippet>
-        <%!-- screen readers say it when the connection changes --%>
-        <p id="connection" role="status">Connecting</p>
-        <%!-- one line for each feed --%>
-        <ul>
-          <li id="subway_trips">Subway arrivals: no data yet</li>
-          <li id="subway_alerts">Subway alerts: no data yet</li>
-          <li id="surface_vehicles">Bus and streetcar locations: no data yet</li>
-        </ul>
+        <p><span id="fresh" role="status">Connecting</span><span id="age">.</span></p>
       </div>
       <%!-- only when the schedule we have does not cover today --%>
       <p id="guessing" hidden>
         We have no TTC schedule for today, so the normal times come from a usual week and could be wrong.
       </p>
-      <%!-- how many vehicles we can see --%>
-      <p id="vehicles"></p>
     </section>
   </div>
 </main>

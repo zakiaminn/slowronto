@@ -7,8 +7,15 @@
 import type { Look } from "./bar.ts"
 import type { CityMap } from "./city_map.ts"
 import { lineEnds, stationsInOrder } from "./city_map.ts"
-import type { Delay, LiveData, Trip } from "./live_data.ts"
+import type { Delay, FeedName, LiveData, Trip } from "./live_data.ts"
 import { ageNow, arrivalsNow, delaysNow, isClosed, isLive, sayAge, vehiclesNow } from "./live_data.ts"
+
+// what people call the things in each feed
+const FEED_NAMES: Record<FeedName, string> = {
+  subway_trips: "subway arrivals",
+  subway_alerts: "subway alerts",
+  surface_vehicles: "bus and streetcar locations",
+}
 
 // one direction at a station
 export interface Direction {
@@ -82,12 +89,31 @@ export function sayDelay({ kind, line, from, to, minutes }: Delay): string {
   return `Line ${line} is ${minutes} minute${minutes === 1 ? "" : "s"} slower than normal between ${from} and ${to}.`
 }
 
-// says how many buses and streetcars we can see
+// says how many buses and streetcars we can see, or nothing
 export function sayVehicles(data: LiveData, now: number): string {
   const count = vehiclesNow(data, now).length
   // we do not know, which is not the same as none
-  if (count === 0) return ""
-  return `${count} buses and streetcars on the road`
+  return count === 0 ? "" : String(count)
+}
+
+// says if the data is live and how old it is, as one sentence in two parts
+// screen readers only hear the first part, because the second one changes every second
+export function sayFresh(data: LiveData, connected: boolean, now: number): [state: string, age: string] {
+  const feeds = Object.keys(FEED_NAMES) as FeedName[]
+  // how old the oldest one of some feeds is, feeds that never came have no age
+  const oldest = (some: FeedName[]) => sayAge(Math.max(...some.map((feed) => ageNow(data, feed, now) ?? 0)))
+  const came = feeds.filter((feed) => data.ages[feed] !== null)
+  // at the start there is nothing at all
+  if (came.length === 0) return [connected ? "Waiting for live data" : "Connecting", "."]
+  if (!connected) return ["Not connected, trying again", `, the last data is ${oldest(came)}.`]
+  // the feeds that stopped, or never came
+  const old = feeds.filter((feed) => !isLive(data, feed, now))
+  if (old.length === 0) return ["Live from the TTC", `, ${oldest(feeds)}.`]
+  const names = joinWords(old.map((feed) => FEED_NAMES[feed]))
+  // the names start the sentence here, so the first letter is a big one
+  const state = `${names[0].toUpperCase()}${names.slice(1)} are not coming in`
+  // an age would be wrong for the ones that never came
+  return [state, old.every((feed) => came.includes(feed)) ? `, the last ones are ${oldest(old)}.` : "."]
 }
 
 // true if both parts have no trains, and one is the way back of the other
@@ -95,11 +121,11 @@ function isWayBack(a: Delay, b: Delay): boolean {
   return a.kind === "no_service" && b.kind === "no_service" && a.from === b.to && a.to === b.from
 }
 
+// puts words in a sentence, like "1, 2 and 4"
+const joinWords = (words: string[]) => (words.length === 1 ? words[0] : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`)
+
 // puts names in a sentence, like "Line 2" or "Lines 1, 2 and 4"
-function sayNames(lines: string[]): string {
-  if (lines.length === 1) return `Line ${lines[0]}`
-  return `Lines ${lines.slice(0, -1).join(", ")} and ${lines.at(-1)}`
-}
+const sayNames = (lines: string[]) => `Line${lines.length === 1 ? "" : "s"} ${joinWords(lines)}`
 
 // the one sentence under the name, it never says all is well when we do not know
 export function sayHeadline(data: LiveData, now: number): string {

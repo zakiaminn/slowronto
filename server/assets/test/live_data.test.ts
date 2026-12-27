@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { addUpdate, ageNow, delaysNow, nothingYet, sayAge, sayFeed, vehiclesNow, worstLine } from "../js/live_data.ts"
+import { addUpdate, ageNow, delaysNow, isLive, nothingYet, sayAge, vehiclesNow, worstLine } from "../js/live_data.ts"
 import type { Delay, Subway } from "../js/live_data.ts"
 import { extraFor } from "../js/wordmark.ts"
 
@@ -60,15 +60,14 @@ test("ages keep growing when nothing comes in", () => {
   assert.equal(ageNow(data, "surface_vehicles", 65_000), null)
 })
 
-test("a feed changes from live to not updating after 2 minutes", () => {
+test("a feed is not live any more after 2 minutes", () => {
   // an update came at time zero
   const data = addUpdate(nothingYet(), { ages, old_after: 120 }, 0)
-  // 120 seconds old is still live
-  assert.equal(sayFeed(data, "subway_trips", 110_000), "live, 2 minutes old")
-  // one more second and it is not
-  assert.equal(sayFeed(data, "subway_trips", 111_000), "not updating, 2 minutes old")
-  // no data is its own thing
-  assert.equal(sayFeed(data, "surface_vehicles", 0), "no data yet")
+  // 120 seconds old is still live, and one more second is not
+  assert.equal(isLive(data, "subway_trips", 110_000), true)
+  assert.equal(isLive(data, "subway_trips", 111_000), false)
+  // a feed we never got is not live
+  assert.equal(isLive(data, "surface_vehicles", 0), false)
 })
 
 test("ages are in plain words", () => {
