@@ -45,5 +45,7 @@ defmodule SlowrontoWeb.Router do
 
     # the home page
     get "/", PageController, :home
+    # how we measure delays
+    get "/how-it-works", PageController, :how
   end
 end
