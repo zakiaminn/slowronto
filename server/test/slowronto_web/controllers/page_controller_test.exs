@@ -43,6 +43,42 @@ defmodule SlowrontoWeb.PageControllerTest do
     assert page =~ ~r/og:image:alt" content="[^"]*made up/
   end
 
+  test "search engines leave the made-up delay out", %{conn: conn} do
+    # the demo, the same one written in another way, one we do not have, and two that are hard to read
+    for query <- [
+          "demo=line1",
+          "%64emo=line1",
+          "demo=nonsense",
+          "a=%&demo=line1",
+          "a=%ff&demo=line1"
+        ] do
+      page = conn |> get("/?" <> query) |> html_response(200)
+      assert page =~ ~s(<meta name="robots" content="noindex">), query
+      # a real address next to it would say the opposite
+      refute page =~ ~s(rel="canonical"), query
+    end
+
+    # they can only read that when robots.txt lets them in
+    refute conn |> get("/robots.txt") |> response(200) =~ ~r/^disallow: *\S/im
+  end
+
+  test "the real page has one address, also when a link has extra parts", %{conn: conn} do
+    # the full address with the name of the site
+    address = SlowrontoWeb.Endpoint.url() <> "/"
+
+    # the normal one, one from a chat app, one with an empty question mark, and one that only looks like a demo
+    for link <- ["/", "/?utm_source=chat", "/?", "/?q=demo"] do
+      page = conn |> get(link) |> html_response(200)
+      # it is there once
+      assert Regex.scan(~r/<link rel="canonical" href="([^"]+)"/, page, capture: :all_but_first) ==
+               [[address]],
+             link
+
+      # and nothing keeps the page out of search results
+      refute page =~ "noindex", link
+    end
+  end
+
   # nobody logs in, so we should not leave anything in the browser
   test "the home page sets no cookies", %{conn: conn} do
     # ask for the page
