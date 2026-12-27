@@ -102,6 +102,15 @@ defmodule Slowronto.Schedule do
     end
   end
 
+  # gives back the map we used last, or nil when there is none yet
+  # this never asks the database, so it is always fast and also works while a new schedule is being imported
+  def last_map do
+    case :persistent_term.get(__MODULE__, nil) do
+      {_version, parts} -> parts.map
+      nil -> nil
+    end
+  end
+
   # the lines, the station names and the map never change inside one schedule, and finding them is slow
   # so they are made once and kept in a place that every process can read without making a copy
   defp fixed_parts(version) do

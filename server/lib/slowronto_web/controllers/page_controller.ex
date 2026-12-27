@@ -7,6 +7,12 @@ defmodule SlowrontoWeb.PageController do
   # use the shared controller setup
   use SlowrontoWeb, :controller
 
+  # a shorter name for the module that says how the subway is doing
+  alias SlowrontoWeb.Words
+
+  # what a demo says until the browser code plays it, real news next to a made-up delay would be confusing
+  @demo_news %{headline: "Loading the map", lines: [], others: []}
+
   # says what the site is to people who never heard of it
   @title "Slowronto: a live map of Toronto subway delays"
   @description "See how slow the Toronto subway is right now. On this live map distance is travel time, " <>
@@ -25,6 +31,10 @@ defmodule SlowrontoWeb.PageController do
     |> assign(:description, @description)
     # the one address of this page, without the extra parts that some links have
     |> assign(:address, url(~p"/"))
+    # how the subway is doing right now
+    |> assign(:news, if(demo?, do: @demo_news, else: Words.now()))
+    # that is old in a few minutes, so browsers must not keep the page and show it again tomorrow
+    |> put_resp_header("cache-control", "no-store")
     # send back home.html.heex
     |> render(:home)
   end

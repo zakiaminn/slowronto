@@ -9,7 +9,8 @@ The home page: the map fills the screen and the same news in words is under it -
   <section id="screen">
     <%!-- map_view.ts draws on this, screen readers hear the label --%>
     <canvas id="map" role="img" aria-label="Map of Toronto"></canvas>
-    <div id="title">
+    <%!-- search engines must not quote the news, it is old by the time someone reads it there --%>
+    <div id="title" data-nosnippet>
       <%!-- screen readers always hear the words, wordmark.ts draws the name and stretches it --%>
       <h1>
         <span class="only-heard">Slowronto</span>
@@ -17,8 +18,8 @@ The home page: the map fills the screen and the same news in words is under it -
       </h1>
       <%!-- only for demos, so nobody thinks the delay is real --%>
       <p id="made-up" hidden>This delay is made up. <a href="/">See the real map</a></p>
-      <%!-- one plain sentence about right now --%>
-      <p id="headline" role="status">Loading the map</p>
+      <%!-- one plain sentence about right now, words.ex writes the first one and words.ts keeps it up to date --%>
+      <p id="headline" role="status">{@news.headline}</p>
       <%!-- the one thing you need to know to read it --%>
       <p id="idea">On this map, distance is travel time.</p>
       <%!-- the map is drawn by the browser code --%>
@@ -52,18 +53,29 @@ The home page: the map fills the screen and the same news in words is under it -
 
   <%!-- the same news in words --%>
   <div id="details">
-    <%!-- every line and how it is doing, app.ts fills this in --%>
-    <section id="all-lines">
+    <%!-- every line and how it is doing, app.ts keeps this up to date and draws the small pictures --%>
+    <section id="all-lines" data-nosnippet>
       <h2>All lines</h2>
       <p id="lines-made-up" hidden>This list is made up too. <a href="/">See the real one</a></p>
       <ul id="lines">
-        <li>Loading the lines</li>
+        <li :for={line <- @news.lines} id={"line-#{line.line}"}>
+          <%!-- keeps the place of the picture free --%>
+          <span class="glyph"></span>
+          <div>
+            <h3>{line.title}</h3>
+            <p>{line.state}</p>
+            <p :for={alert <- line.alerts} class="alert">{alert}</p>
+          </div>
+        </li>
+        <li :if={@news.lines == []}>Loading the lines</li>
       </ul>
 
       <%!-- alerts that are not about one of the lines --%>
-      <section id="other-alerts" hidden>
+      <section id="other-alerts" hidden={@news.others == []}>
         <h2>Other alerts</h2>
-        <ul id="alerts"></ul>
+        <ul id="alerts">
+          <li :for={alert <- @news.others}>{alert}</li>
+        </ul>
       </section>
     </section>
 
@@ -81,14 +93,17 @@ The home page: the map fills the screen and the same news in words is under it -
 
       <%!-- how old the data is, app.ts fills this in --%>
       <h2>Live data</h2>
-      <%!-- screen readers say it when the connection changes --%>
-      <p id="connection" role="status">Connecting</p>
-      <%!-- one line for each feed --%>
-      <ul>
-        <li id="subway_trips">Subway arrivals: no data yet</li>
-        <li id="subway_alerts">Subway alerts: no data yet</li>
-        <li id="surface_vehicles">Bus and streetcar locations: no data yet</li>
-      </ul>
+      <%!-- this is about the connection of one browser, so search engines must not quote it --%>
+      <div data-nosnippet>
+        <%!-- screen readers say it when the connection changes --%>
+        <p id="connection" role="status">Connecting</p>
+        <%!-- one line for each feed --%>
+        <ul>
+          <li id="subway_trips">Subway arrivals: no data yet</li>
+          <li id="subway_alerts">Subway alerts: no data yet</li>
+          <li id="surface_vehicles">Bus and streetcar locations: no data yet</li>
+        </ul>
+      </div>
       <%!-- only when the schedule we have does not cover today --%>
       <p id="guessing" hidden>
         We have no TTC schedule for today, so the normal times come from a usual week and could be wrong.
