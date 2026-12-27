@@ -42,6 +42,7 @@ test("words are easy to read on every colour they are on", () => {
     assert.ok(contrast(page.quiet, under) >= 4.5)
     assert.ok(contrast(page.hot, under) >= 3)
   }
-  // the dark words on a hot tag
-  assert.ok(contrast(page.lake, page.hot) >= 4.5)
+  // the names of the parts of the city and of the lake
+  assert.ok(contrast(COLOURS.place, COLOURS.city) >= 4.5)
+  assert.ok(contrast(COLOURS.water, COLOURS.lake) >= 4.5)
 })

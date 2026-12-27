@@ -7,7 +7,7 @@
 import { piecesBetween, shortToGrid, toGrid, toTracks, trackSlowness, turned, vehicleToGrid } from "./city_map.ts"
 import type { CityMap } from "./city_map.ts"
 import { CITY, LAKE } from "./city_outline.ts"
-import { boxesAround, clearest, isFree } from "./labels.ts"
+import { boxesAround, clearest, distanceTo, isFree, isOffTrack } from "./labels.ts"
 import type { Box, Side } from "./labels.ts"
 import type { Delay, Vehicle } from "./live_data.ts"
 import { COLOURS, FONT, smooth, SWELL_TIME, whenLettersLoad } from "./look.ts"
@@ -32,17 +32,41 @@ const MAIN_STREET = 9
 // the spots for the name of a station, all of them touch the station
 const ABOVE: Side[] = ["above", "above left", "above right"]
 const BELOW: Side[] = ["below", "below left", "below right"]
+const CORNERS: Side[] = ["below left", "below right", "above left", "above right"]
 
-// how the words of a label look, a fill or an edge makes it a tag
+// the parts of the city, each with a few places where its name can go, the best one first
+const PARTS: [name: string, ...places: [lat: number, lon: number][]][] = [
+  ["Scarborough", [43.762, -79.235], [43.785, -79.25], [43.738, -79.24]],
+  ["Etobicoke", [43.675, -79.557], [43.62, -79.525], [43.695, -79.565]],
+  ["North York", [43.742, -79.362], [43.757, -79.45], [43.735, -79.335]],
+]
+// the same for the lake
+const WATER: [name: string, ...places: [lat: number, lon: number][]] = [
+  "Lake Ontario",
+  [43.689, -79.212],
+  [43.68, -79.17],
+  [43.665, -79.18],
+  [43.662, -79.25],
+  [43.633, -79.275],
+  [43.61, -79.32],
+  [43.595, -79.42],
+]
+
+// how the words of a label look
 interface Style {
   // how far it is from its place, and how big the letters are
   gap: number
   pixels: number
-  // the colour of the letters
+  // the colour of the letters, and of the edge around them that keeps them easy to read on top of lines
   colour: string
-  // what the tag is filled with, and the line around it
-  fill?: string
-  edge?: string
+  edge: string
+}
+
+// how to look for a place for a label, see write
+interface Options {
+  skip?: boolean
+  corners?: boolean
+  others?: Point[]
 }
 
 // adds points between corners that are far apart, at most half a km, so long edges can bend
@@ -135,6 +159,8 @@ export class MapView {
   private scale = 1
   private left = 0
   private top = 0
+  // the first and the last line of pixels that no words or buttons of the page cover
+  private open = [0, 0]
 
   constructor(canvas: HTMLCanvasElement, map: CityMap) {
     this.canvas = canvas
@@ -259,7 +285,7 @@ export class MapView {
     canvas.width = width * 2
     canvas.height = height * 2
     // remember how the screen looks
-    const { pen, scale, left, top, selected } = this
+    const { pen, scale, left, top, open, selected } = this
     // draw on the picture instead, without the mark for the open station
     this.pen = canvas.getContext("2d") as CanvasRenderingContext2D
     this.pen.scale(2, 2)
@@ -267,7 +293,7 @@ export class MapView {
     this.fit(width, height, above, below)
     this.draw(performance.now(), width, height)
     // go back to the screen
-    Object.assign(this, { pen, scale, left, top, selected })
+    Object.assign(this, { pen, scale, left, top, open, selected })
     return canvas
   }
 
@@ -352,6 +378,7 @@ export class MapView {
     this.left = width / 2 - ((swollen.left + swollen.right) / 2) * this.scale
     const spare = space - (swollen.bottom - swollen.top) * this.scale
     this.top = above + spare * 0.35 - swollen.top * this.scale
+    this.open = [above, height - below]
   }
 
   // turns a normal place into a place on the screen
@@ -509,49 +536,87 @@ export class MapView {
   // every label looks for a clear spot, so the most important ones go first
   private drawLabels(width: number, size: number): void {
     this.words = []
-    for (const [i, { delay, spots, flat }] of this.labels.entries()) {
-      // the most important one gets all the words, the others only the minutes
-      const words = delay.kind === "no_service" ? "No service" : i === 0 ? `${delay.minutes} min slower` : `+${delay.minutes} min`
-      // under a flat track, or to the right of a steep one
-      const sides: Side[] = flat ? ["below", "above", "right", "left"] : ["right", "left", "below", "above"]
-      // no trains looks hollow, so you can tell it apart without the colour
-      const tag =
-        delay.kind === "no_service"
-          ? { colour: COLOURS.hot, fill: COLOURS.lake, edge: COLOURS.hot }
-          : { colour: COLOURS.lake, fill: COLOURS.hot }
-      const style = { gap: (flat ? 26 : 16) * size, pixels: (i === 0 ? 15.5 : 13) * size, ...tag }
-      this.write(words, spots.map((spot) => this.place(spot)), sides, style, width)
+    // the names we already wrote
+    const written = new Set<string>()
+    // the most important slow part gets its minutes and its names before anything else
+    if (this.labels.length > 0) {
+      this.writeMinutes(0, width, size)
+      this.writeEnds(0, width, size, written)
     }
     // the open station
-    const written = new Set<string>()
-    if (this.selected) this.writeStation(this.selected, [...ABOVE, ...BELOW], 21, width, size)
+    if (this.selected && !written.has(this.selected)) this.writeStation(this.selected, [...ABOVE, ...BELOW], 21, width, size)
     if (this.selected) written.add(this.selected)
-    // the names at both ends of the slow parts, above the higher one and below the lower one
-    for (const [i, { delay }] of this.labels.entries()) {
-      const height = (name: string) => this.place(this.stations.get(name) as Point).y
-      const ends = [delay.from, delay.to].sort((a, b) => height(a) - height(b))
-      for (const [end, name] of ends.entries()) {
-        // slow parts that touch share a station, and its name is only needed once
-        if (written.has(name)) continue
-        written.add(name)
-        // only the most important delay always gets its names, the others only when there is room
-        const skip = i > 0 || this.selected !== null
-        this.writeStation(name, end === 0 ? [...ABOVE, ...BELOW] : [...BELOW, ...ABOVE], 15, width, size, skip)
-      }
-    }
+    // the minutes of the other slow parts come before any of their names, because the minutes matter more
+    for (let i = 1; i < this.labels.length; i++) this.writeMinutes(i, width, size)
+    for (let i = 1; i < this.labels.length; i++) this.writeEnds(i, width, size, written)
     for (const [line, [name, side]] of Object.entries(LINE_LABELS)) {
       const station = this.stations.get(name)
       const sides: Side[] = [side, side === "above" ? "below" : "above", "left", "right"]
-      const style = { gap: 18 * size, pixels: 12.5 * size, colour: COLOURS.text, fill: COLOURS.lake }
-      if (station) this.write(`Line ${line}`, [this.place(station)], sides, style, width, true)
+      const style = { gap: 16 * size, pixels: 14 * size, colour: COLOURS.text, edge: COLOURS.city }
+      if (station) this.write(`Line ${line}`, [this.place(station)], sides, style, width, { skip: true })
+    }
+    this.nameParts(width, size)
+  }
+
+  // writes how many minutes a slow part takes longer
+  private writeMinutes(i: number, width: number, size: number): void {
+    const { delay, spots, flat } = this.labels[i]
+    const words = delay.kind === "no_service" ? "No service" : `+${delay.minutes} min`
+    // under a flat track, or to the right of a steep one
+    const sides: Side[] = flat ? ["below", "above", "right", "left"] : ["right", "left", "below", "above"]
+    // the most important one is the biggest, and all of them are big enough to read in the hot colour
+    const style = { gap: (flat ? 24 : 16) * size, pixels: (i === 0 ? 24 : 19) * size, colour: COLOURS.hot, edge: COLOURS.city }
+    // where the other slow parts are, minutes that are closer to one of those would look like theirs
+    const others = this.labels.flatMap((label, other) => (other === i ? [] : label.spots.map((spot) => this.place(spot))))
+    this.write(words, spots.map((spot) => this.place(spot)), sides, style, width, { corners: true, others })
+  }
+
+  // writes the names at both ends of a slow part, above the higher one and below the lower one
+  private writeEnds(i: number, width: number, size: number, written: Set<string>): void {
+    const { delay } = this.labels[i]
+    const height = (name: string) => this.place(this.stations.get(name) as Point).y
+    const ends = [delay.from, delay.to].sort((a, b) => height(a) - height(b))
+    for (const [end, name] of ends.entries()) {
+      // slow parts that touch share a station, and its name is only needed once
+      if (written.has(name)) continue
+      written.add(name)
+      // only the most important delay always gets its names, the others only when there is room
+      this.writeStation(name, end === 0 ? [...ABOVE, ...BELOW] : [...BELOW, ...ABOVE], 15, width, size, i > 0)
+    }
+  }
+
+  // writes the names of the lake and the parts of the city, each only where there is room for it
+  private nameParts(width: number, size: number): void {
+    const { pen } = this
+    const lake = this.outline(this.lake)
+    // the canvas asks for its own pixels here, and there are more of those than on the page
+    const { a: pixels } = pen.getTransform()
+    const wet = (x: number, y: number) => pen.isPointInPath(lake, x * pixels, y * pixels, "evenodd")
+    for (const [name, ...places] of [WATER, ...PARTS]) {
+      const water = name === WATER[0]
+      const style = { gap: 0, pixels: (water ? 16 : 13) * size, colour: water ? COLOURS.water : COLOURS.place, edge: water ? COLOURS.lake : COLOURS.city }
+      for (const [lat, lon] of places) {
+        const at = this.place(toGrid(lat, lon))
+        const box = this.boxFor(name, at, style)
+        const [first, last, up, down] = [box.x - box.width / 2, box.x + box.width / 2, box.y - box.height / 2, box.y + box.height / 2]
+        // it has to be on the screen and not under the words or the buttons of the page
+        if (first < 4 || last > width - 4 || up < this.open[0] || down > this.open[1]) continue
+        // and not on top of other words or a track
+        if (!isFree(box, this.words) || !isOffTrack(box, this.trackPoints)) continue
+        // the lake has its name on the water, and the parts of the city have theirs on land
+        const corners = [first, box.x, last].flatMap((x) => [wet(x, up), wet(x, down)])
+        if (corners.some((one) => one !== water)) continue
+        this.put(name, box, style)
+        break
+      }
     }
   }
 
   // writes the name of a station
   private writeStation(name: string, sides: Side[], gap: number, width: number, size: number, skip = false): void {
     const station = this.stations.get(name)
-    const style = { gap: gap * size, pixels: 14 * size, colour: COLOURS.text }
-    if (station) this.write(name, [this.place(station)], sides, style, width, skip)
+    const style = { gap: gap * size, pixels: 14 * size, colour: COLOURS.text, edge: COLOURS.city }
+    if (station) this.write(name, [this.place(station)], sides, style, width, { skip })
   }
 
   // puts a ring around the open station
@@ -572,42 +637,43 @@ export class MapView {
   }
 
   // writes words in the clearest spot around a few places, and keeps them on the screen
-  // words without a tag get an edge in the colour of the city, so you can read them on top of lines
-  private write(words: string, places: Point[], sides: Side[], style: Style, width: number, skip = false): void {
-    const { pen } = this
-    const { gap, pixels, colour, fill, edge } = style
-    pen.font = `700 ${pixels}px ${FONT}`
-    // the size of the words, with some room around them
-    const wide = pen.measureText(words).width + (fill ? pixels : 8)
-    const high = pixels * (fill ? 1.6 : 1.2)
+  // skip leaves them out when there is no room, corners also tries the corners when every side is taken,
+  // and the words never go closer to one of the others than to their own places
+  private write(words: string, places: Point[], sides: Side[], style: Style, width: number, options: Options = {}): void {
+    const { skip = false, corners = false, others = [] } = options
+    const { width: wide, height: high } = this.boxFor(words, places[0], style)
     // stay a bit away from the sides of the screen
     const most = width - wide / 2 - 4
-    const boxes = places
-      .flatMap((at) => boxesAround(at, sides, gap, wide, high))
-      .map((box) => ({ ...box, x: Math.min(most, Math.max(wide / 2 + 4, box.x)) }))
-    const box = clearest(boxes, this.words, this.trackPoints)
+    const around = (some: Side[]) => places.flatMap((at) => boxesAround(at, some, style.gap, wide, high))
+    // the corners touch the track, so they come after every place on a side
+    const boxes = [...around(sides), ...(corners ? around(CORNERS) : [])].map((box) => ({ ...box, x: Math.min(most, Math.max(wide / 2 + 4, box.x)) }))
+    const own = boxes.filter((box) => others.length === 0 || distanceTo(box, places) < distanceTo(box, others))
+    const box = clearest(own.length > 0 ? own : boxes, this.words, this.trackPoints)
     // some words are better left out than written over others
     if (skip && !isFree(box, this.words)) return
+    this.put(words, box, style)
+  }
+
+  // the box around some words with a place in its middle, with some room around them
+  private boxFor(words: string, { x, y }: Point, { pixels }: Style): Box {
+    this.pen.font = `700 ${pixels}px ${FONT}`
+    return { x, y, width: this.pen.measureText(words).width + 8, height: pixels * 1.2 }
+  }
+
+  // writes words in a box, and remembers it so that nothing else goes there
+  private put(words: string, box: Box, { pixels, colour, edge }: Style): void {
+    const { pen } = this
     this.words.push(box)
-    pen.lineJoin = "round"
-    if (fill) {
-      pen.beginPath()
-      pen.roundRect(box.x - wide / 2, box.y - high / 2, wide, high, pixels * 0.4)
-      pen.fillStyle = fill
-      pen.fill()
-      pen.strokeStyle = edge ?? COLOURS.lake
-      pen.lineWidth = 1.5
-      pen.stroke()
-    }
+    pen.font = `700 ${pixels}px ${FONT}`
     pen.textAlign = "center"
     pen.textBaseline = "alphabetic"
     // big letters are 0.7 high, so this puts them in the middle
     const y = box.y + pixels * 0.35
-    if (!fill) {
-      pen.strokeStyle = COLOURS.city
-      pen.lineWidth = 5
-      pen.strokeText(words, box.x, y)
-    }
+    // the edge goes under the letters, bigger letters get a wider one
+    pen.lineJoin = "round"
+    pen.strokeStyle = edge
+    pen.lineWidth = Math.max(5, pixels * 0.3)
+    pen.strokeText(words, box.x, y)
     pen.fillStyle = colour
     pen.fillText(words, box.x, y)
   }
