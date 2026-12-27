@@ -47,6 +47,16 @@ export function shortToGrid(north: number, east: number): Point {
   return toGrid(43 + north / 10_000, -80 + east / 10_000)
 }
 
+// how far the streets of Toronto are turned away from north
+const TURN = (17 * Math.PI) / 180
+const [COS, SIN] = [Math.cos(TURN), Math.sin(TURN)]
+
+// turns a place on the grid the way people here see the city, with Yonge going up and Bloor going across
+// only the drawing uses this, the grid and the math that swells it still have north at the top
+export function turned({ x, y }: Point): Point {
+  return { x: x * COS - y * SIN, y: x * SIN + y * COS }
+}
+
 // finds a bus or streetcar on the grid
 export function vehicleToGrid([, north, east]: Vehicle): Point {
   return shortToGrid(north, east)

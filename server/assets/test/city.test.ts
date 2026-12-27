@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { piecesBetween, toGrid, toTracks, trackSlowness, vehicleToGrid } from "../js/city_map.ts"
+import { piecesBetween, toGrid, toTracks, trackSlowness, turned, vehicleToGrid } from "../js/city_map.ts"
 import { CITY, LAKE } from "../js/city_outline.ts"
 import { demoFrom } from "../js/demo.ts"
 import { hump } from "../js/glyph.ts"
@@ -46,6 +46,25 @@ test("one degree north is about 111 km and east is shorter", () => {
   const start = toGrid(43.7, -79.4)
   assert.ok(Math.abs(start.y - toGrid(43.8, -79.4).y - 11.1) < 0.1)
   assert.ok(Math.abs(toGrid(43.7, -79.3).x - start.x - 8.05) < 0.1)
+})
+
+test("on the screen Yonge goes up, Bloor goes across and nothing is a mirror image", () => {
+  // where a station is drawn on a normal day, in km
+  const at = (name: string) => {
+    const station = map.stations.find((one) => one.name === name)
+    assert.ok(station)
+    return turned(toGrid(station.lat, station.lon))
+  }
+  // from Bloor to Eglinton the subway runs under or beside Yonge
+  const [south, north] = [at("Bloor-Yonge"), at("Eglinton")]
+  assert.ok(south.y - north.y > 3 && Math.abs(south.x - north.x) < 0.4)
+  // and between these two it runs beside Bloor
+  const [west, east] = [at("Jane"), at("Bloor-Yonge")]
+  assert.ok(east.x - west.x > 7 && Math.abs(east.y - west.y) < 0.8)
+  // turning does not change how far apart things are
+  const [a, b] = ["Finch", "Union"].map((name) => map.stations.find((one) => one.name === name)!).map(({ lat, lon }) => toGrid(lat, lon))
+  const far = Math.hypot(at("Finch").x - at("Union").x, at("Finch").y - at("Union").y)
+  assert.ok(Math.abs(far - Math.hypot(a.x - b.x, a.y - b.y)) < 1e-9)
 })
 
 test("the short numbers of a bus are the same place as its degrees", () => {
