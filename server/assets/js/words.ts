@@ -107,12 +107,13 @@ export function sayHeadline(data: LiveData, now: number): string {
     if (others.length === 0) return sayDelay(worst)
     return `${sayDelay(worst).slice(0, -1)}, and ${sayNames(others)} ${others.length === 1 ? "has" : "have"} problems too.`
   }
+  // each line and how it is doing, in order
+  const states = Object.entries(data.lines).sort(([a], [b]) => a.localeCompare(b))
+  // this goes first, because at night there are no trains to hear about
+  if (states.length > 0 && states.every(([line]) => isClosed(data, line, now))) return "The subway is closed right now."
   // we have not heard anything yet
   const age = ageNow(data, "subway_trips", now)
   if (age === null) return "Waiting for live subway data."
-  // each line and how it is doing, in order
-  const states = Object.entries(data.lines).sort(([a], [b]) => a.localeCompare(b))
-  if (states.length > 0 && states.every(([line]) => isClosed(data, line, now))) return "The subway is closed right now."
   // the news is too old, so the map went back to normal
   if (age > data.old_after) return `The live subway data is ${sayAge(age)}, so this is the normal map.`
   // without the alerts we could miss that there is no service
