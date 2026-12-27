@@ -10,7 +10,7 @@ import { lineEnds, stationsInOrder } from "../js/city_map.ts"
 import { demoFrom } from "../js/demo.ts"
 import { addUpdate, arrivalsNow, nothingYet } from "../js/live_data.ts"
 import type { Delay, LiveData, Subway, Update } from "../js/live_data.ts"
-import { fileName, sayTime, wrap } from "../js/share.ts"
+import { balance, fileName, sayTime, wrap } from "../js/share.ts"
 import {
   otherAlerts,
   sayArrival,
@@ -326,4 +326,14 @@ test("a long sentence is cut into lines that fit", () => {
   assert.deepEqual(wrap("Line 1 is slower than normal", 12, measure), ["Line 1 is", "slower than", "normal"])
   // a word that is too long gets its own line
   assert.deepEqual(wrap("a reallylongword b", 5, measure), ["a", "reallylongword", "b"])
+})
+
+test("the last line of a sentence is not a single word", () => {
+  const measure = (words: string) => words.length
+  const sentence = "No delays over 10 minutes on Lines 1, 2 and 4."
+  assert.deepEqual(wrap(sentence, 41, measure), ["No delays over 10 minutes on Lines 1, 2", "and 4."])
+  assert.deepEqual(balance(sentence, 41, measure), ["No delays over 10 minutes", "on Lines 1, 2 and 4."])
+  // one line stays one line, also when it is a single word that does not fit
+  assert.deepEqual(balance("The subway is closed right now.", 41, measure), ["The subway is closed right now."])
+  assert.deepEqual(balance("reallylongword", 5, measure), ["reallylongword"])
 })
