@@ -19,6 +19,9 @@ export const COLOURS = {
   // the subway
   track: "#fbf3df",
   text: "#fbf3df",
+  // the names of the parts of the city, and of the lake
+  place: "#b3c3b4",
+  water: "#7ba0ae",
   hot: "#ff5c7c",
 }
 
