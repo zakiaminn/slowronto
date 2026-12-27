@@ -106,7 +106,7 @@ defmodule SlowrontoWeb.WordsTest do
     rest = page |> String.replace(title, "") |> String.replace(lines, "")
     refute rest =~ "No delays"
     # they may quote what does not change
-    assert rest =~ "The city swells around the slow part"
+    assert rest =~ "the city swells around them"
   end
 
   test "a demo has no real news next to its made-up delay", %{conn: conn, now: now} do

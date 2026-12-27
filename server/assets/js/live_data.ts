@@ -179,13 +179,3 @@ export function sayAge(seconds: number): string {
   // add an s unless there is exactly one
   return `${count} ${unit}${count === 1 ? "" : "s"} old`
 }
-
-// says how a feed is doing in plain words
-export function sayFeed(data: LiveData, feed: FeedName, now: number): string {
-  // how old it is
-  const age = ageNow(data, feed, now)
-  // we never got it
-  if (age === null) return "no data yet"
-  // too old to call live, or fine
-  return `${age > data.old_after ? "not updating" : "live"}, ${sayAge(age)}`
-}

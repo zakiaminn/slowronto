@@ -605,26 +605,23 @@ h2 {
 }
 
 /* space above a heading that comes after something else */
-#about h2 ~ h2,
 #other-alerts h2 {
   margin-top: 40px;
 }
 
 /* the words are easy to read when lines are not too long */
-#about p,
-#about ul {
+#about p {
   max-width: 48ch;
   margin: 12px 0 0;
 }
 
 /* lists line up with the rest of the words */
-#about ul,
 #alerts {
   padding-left: 1.2em;
 }
 
-/* the ages change every second, so numbers keep the same width */
-#about ul {
+/* the age changes every second, so numbers keep the same width */
+#age {
   font-variant-numeric: tabular-nums;
 }
 

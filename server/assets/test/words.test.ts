@@ -14,6 +14,7 @@ import { fileName, sayTime, wrap } from "../js/share.ts"
 import {
   otherAlerts,
   sayArrival,
+  sayFresh,
   sayHeadline,
   sayLines,
   sayMinutes,
@@ -118,10 +119,28 @@ test("a phone that slept does not keep saying that the subway is closed", () => 
 
 test("buses are only counted while we know where they are", () => {
   const data = known({ vehicles: [["4401", 6000, 6000], ["4402", 6000, 6000]] })
-  assert.equal(sayVehicles(data, NOW), "2 buses and streetcars on the road")
+  assert.equal(sayVehicles(data, NOW), "2")
   // the places are too old now, and before anything came in
   assert.equal(sayVehicles(data, NOW + 120_000), "")
   assert.equal(sayVehicles(nothingYet(), NOW), "")
+})
+
+test("one sentence says how old the data is, and names what is old", () => {
+  const say = (ages: Partial<LiveData["ages"]>, connected = true, now = NOW) =>
+    sayFresh(known({ ages: { subway_trips: 10, subway_alerts: 5, surface_vehicles: 20, ...ages } }), connected, now).join("")
+  // all is well, and the oldest one counts
+  assert.equal(say({}), "Live from the TTC, 20 seconds old.")
+  assert.equal(say({}, true, NOW + 15_000), "Live from the TTC, 35 seconds old.")
+  // one, two and all three stopped
+  assert.equal(say({ subway_alerts: 300 }), "Subway alerts are not coming in, the last ones are 5 minutes old.")
+  assert.equal(say({ subway_trips: 240, surface_vehicles: 300 }), "Subway arrivals and bus and streetcar locations are not coming in, the last ones are 5 minutes old.")
+  assert.match(say({}, true, NOW + 300_000), /^Subway arrivals, subway alerts and bus and streetcar locations are not/)
+  // one that never came has no age
+  assert.equal(say({ subway_alerts: null }), "Subway alerts are not coming in.")
+  // no connection, and nothing at all yet
+  assert.equal(say({}, false), "Not connected, trying again, the last data is 20 seconds old.")
+  assert.equal(sayFresh(nothingYet(), true, NOW).join(""), "Waiting for live data.")
+  assert.equal(sayFresh(nothingYet(), false, NOW).join(""), "Connecting.")
 })
 
 test("no trains always comes with the right reason", () => {
