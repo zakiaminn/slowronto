@@ -515,10 +515,9 @@ h2 {
   font-variant-numeric: tabular-nums;
 }
 
-/* the small print */
+/* the small print, as wide as the words above it */
 footer {
   max-width: 1120px;
-  box-sizing: border-box;
   margin: 0 auto;
   padding: 0 20px 40px;
   color: var(--quiet);
