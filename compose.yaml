@@ -26,7 +26,10 @@ services:
       - data:/data
     # it idles at about 180 MB, and 1,000 people opening the site at once do not change that much
     # a new schedule needs up to 800 MB for a few seconds, so this has a lot of room
-    mem_limit: 3g
+    # a small server that also runs other things can use less, 1g is enough
+    mem_limit: ${SLOWRONTO_MEMORY:-3g}
+    # if the whole server runs out of memory, stop this before anything else on it
+    oom_score_adj: 500
     # each open browser needs one, and Erlang wastes memory when this is not set
     ulimits:
       nofile: 65536
@@ -44,6 +47,44 @@ services:
       # look more often while it starts
       start_period: 30s
       start_interval: 1s
+    # never fill the disk with logs
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+  # brings visitors from Cloudflare to the site, so no port has to be open to the internet
+  tunnel:
+    # one fixed version, so it never changes by itself
+    image: cloudflare/cloudflared:2026.9.3
+    # only starts when .env has COMPOSE_PROFILES=tunnel
+    profiles: [tunnel]
+    # run the tunnel that the token belongs to
+    command: ["tunnel", "--no-autoupdate", "run"]
+    # start again after a crash or a reboot
+    restart: unless-stopped
+    # the token comes from the Cloudflare dashboard, keep it secret
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
+      # only write down problems
+      TUNNEL_LOGLEVEL: warn
+    # the site goes first
+    depends_on:
+      slowronto:
+        condition: service_healthy
+    # it needs very little
+    mem_limit: 128m
+    # no extra powers
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    # asks if it is connected to Cloudflare
+    healthcheck:
+      test: ["CMD", "cloudflared", "tunnel", "--metrics", "127.0.0.1:20241", "ready"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
     # never fill the disk with logs
     logging:
       driver: json-file
