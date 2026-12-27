@@ -88,6 +88,8 @@ export class StationPanel {
     // keep the list the same as the map, a station on two lines is already right if it was picked
     if (this.picker.value !== (station ?? "")) this.picker.value = station ?? ""
     this.panel.hidden = station === null
+    // the map starts moving together with the box
+    this.makeRoom()
     this.view.select(station)
     // the arrivals come with the next tick, so do one now
     this.tick()
@@ -116,12 +118,11 @@ export class StationPanel {
     refill("panel-trains", sayStation(this.map, this.data, this.open, Date.now()), (direction) => {
       // one block for each direction
       const block = document.createElement("li")
-      block.append(
-        make("h3", direction.title),
-        make("p", direction.trains, "trains"),
-        make("p", direction.often, "often"),
-        make("p", direction.trip, "often"),
-      )
+      // only the parts that say something
+      if (direction.title) block.append(make("h3", direction.title))
+      if (direction.trains) block.append(make("p", direction.trains, "trains"))
+      if (direction.why) block.append(make("p", direction.why, "why"))
+      for (const words of [direction.often, direction.trip]) if (words) block.append(make("p", words, "often"))
       return block
     })
   }

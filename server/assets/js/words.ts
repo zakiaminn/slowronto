@@ -6,16 +6,20 @@
 
 import type { Look } from "./bar.ts"
 import type { CityMap } from "./city_map.ts"
-import { lineEnds } from "./city_map.ts"
+import { lineEnds, stationsInOrder } from "./city_map.ts"
 import type { Delay, LiveData, Trip } from "./live_data.ts"
 import { ageNow, arrivalsNow, delaysNow, isClosed, isLive, sayAge, vehiclesNow } from "./live_data.ts"
 
 // one direction at a station
 export interface Direction {
-  // where the trains go, like "Line 1 toward Finch"
+  // the line, like "1"
+  line: string
+  // where the trains go, like "Line 1 toward Finch", or nothing when it is about the whole station
   title: string
-  // the next trains, like "Now, 3 min, 5 min", or why there are none
+  // the next trains, like "Now, 3 min, 5 min", or nothing
   trains: string
+  // why there are no trains, or nothing when there are
+  why: string
   // how often trains come right now and normally
   often: string
   // how long a short trip takes right now and normally
@@ -30,7 +34,7 @@ export interface LineRow {
   title: string
   // how it is doing in one or two words, for the strip under the map
   short: string
-  // the drawing next to it, and how high its hump is
+  // what its bar looks like, and how long it is
   look: Look
   slowness: number
   // how it is doing in one or two short sentences
@@ -68,8 +72,8 @@ export function sayTrip(trip: Trip | undefined, live: boolean): string {
   const [to, normal, now] = trip
   // whole minutes, because the feed does not know more than that
   const minutes = (seconds: number) => `${Math.round(seconds / 60)} min`
-  const right = live && now !== null ? `${minutes(now)} now, normally ${minutes(normal)}` : `normally ${minutes(normal)}`
-  return `To ${to} with the wait: ${right}`
+  if (live && now !== null) return `${minutes(now)} to ${to} with the wait, normally ${minutes(normal)}`
+  return `Normally ${minutes(normal)} to ${to} with the wait`
 }
 
 // says a delay in one plain sentence
@@ -127,31 +131,59 @@ export function sayHeadline(data: LiveData, now: number): string {
   return "We cannot see enough trains to know about delays."
 }
 
-// everything to show for one station
+// says which part of a line has no service, if trains from this station in this direction are in it
+function sayNoService(map: CityMap, data: LiveData, station: string, line: string, toward: string, now: number): string {
+  const order = stationsInOrder(map, line)
+  const here = order.indexOf(station)
+  // trains go up the list or down the list
+  const down = order.indexOf(toward) > here
+  const stopped = delaysNow(data, now).filter((delay) => delay.kind === "no_service" && delay.line === line)
+  const mine = stopped.find(({ from, to }) => {
+    const [start, end] = [order.indexOf(from), order.indexOf(to)]
+    // the part has to go the same way, and trains still leave from its last station
+    if (end > start !== down) return false
+    return down ? here >= start && here < end : here <= start && here > end
+  })
+  if (!mine) return ""
+  // both directions use the words of the first one, the sentence under the name does that too
+  const { from, to } = stopped.find((delay) => delay === mine || isWayBack(delay, mine)) ?? mine
+  return `No service between ${from} and ${to}`
+}
+
+// everything to show for one station, the parts with trains come first
 export function sayStation(map: CityMap, data: LiveData, station: string, now: number): Direction[] {
   // how old the predictions are
   const age = ageNow(data, "subway_trips", now)
-  return map.platforms
+  const all = map.platforms
     .filter(([, name]) => name === station)
     .map(([id, , line, toward]) => {
       // the seconds until each train
       const waits = arrivalsNow(data, id, now)
+      const trains = waits.map(sayArrival).join(", ")
+      const title = `Line ${line} toward ${toward}`
+      // these two are the whole story, how often trains come normally does not help then
+      const story = trains ? "" : isClosed(data, line, now) ? "Closed right now" : sayNoService(map, data, station, line, toward, now)
+      if (story) return { line, title, trains, why: story, often: "", trip: "" }
       // the first reason that fits, each one means something different
-      const why =
-        isClosed(data, line, now)
-          ? "Closed right now"
-          : age === null
-            ? "Waiting for live arrivals"
-            : age > data.old_after
-              ? `Live arrivals stopped, the last ones are ${sayAge(age)}`
-              : "No live arrivals"
-      return {
-        title: `Line ${line} toward ${toward}`,
-        trains: waits.length > 0 ? waits.map(sayArrival).join(", ") : why,
-        often: sayOften(waits, data.gaps[id]),
-        trip: sayTrip(data.trips[id], isLive(data, "subway_trips", now)),
-      }
+      const why = trains
+        ? ""
+        : age === null
+          ? "Waiting for live arrivals"
+          : age > data.old_after
+            ? `Live arrivals stopped, the last ones are ${sayAge(age)}`
+            : "No live arrivals"
+      return { line, title, trains, why, often: sayOften(waits, data.gaps[id]), trip: sayTrip(data.trips[id], isLive(data, "subway_trips", now)) }
     })
+  // two parts without trains say the same when everything under their title is the same
+  const same = (a: (typeof all)[number], b: (typeof all)[number]) => !a.trains && !b.trains && a.why === b.why && a.often === b.often && a.trip === b.trip
+  // when the whole station has one reason, one sentence without a title is enough
+  if (all.length > 1 && all.every((part) => same(part, all[0]))) return [{ ...all[0], title: "" }]
+  // and when both directions of a line have the same reason, the line is enough
+  const twin = (part: (typeof all)[number]) => all.filter((other) => other.line === part.line && same(other, part))
+  const parts = all
+    .filter((part) => part.trains || twin(part)[0] === part)
+    .map((part) => (twin(part).length > 1 ? { ...part, title: `Line ${part.line}` } : part))
+  return [...parts.filter(({ trains }) => trains), ...parts.filter(({ trains }) => !trains)]
 }
 
 // how each line is doing, demo is the made-up delay or null

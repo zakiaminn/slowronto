@@ -355,21 +355,47 @@ h1 {
   position: absolute;
   inset: auto 12px 64px;
   box-sizing: border-box;
-  /* big stations scroll inside the box so the map stays in view */
-  max-height: 44svh;
+  /* big stations scroll inside the box, so there is room left for the map */
+  max-height: clamp(200px, calc(100svh - var(--title, 200px) - 250px), 44svh);
   overflow-y: auto;
   /* a thin scrollbar in our colours */
   scrollbar-width: thin;
   scrollbar-color: var(--edge) transparent;
-  padding: 12px 16px 16px;
+  padding: 10px 16px 16px;
   border: 1px solid var(--edge);
-  border-radius: 14px;
+  border-radius: 6px;
   background: var(--lake);
 }
 
 /* hidden has to win over the styles around it */
 #panel[hidden] {
   display: none;
+}
+
+/* it comes in from below while the map makes room, and leaves faster than it came */
+/* browsers that do not know starting-style show it right away */
+@media (prefers-reduced-motion: no-preference) {
+  #panel {
+    transition:
+      opacity 220ms cubic-bezier(0.23, 1, 0.32, 1),
+      transform 220ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+
+  @starting-style {
+    #panel:not([hidden]) {
+      opacity: 0;
+      transform: translateY(16px);
+    }
+  }
+
+  #panel[hidden] {
+    opacity: 0;
+    transform: translateY(16px);
+    transition:
+      opacity 120ms ease-out,
+      transform 120ms ease-out,
+      display 120ms allow-discrete;
+  }
 }
 
 /* the station name, with room for the close button beside it */
@@ -383,8 +409,8 @@ h1 {
 /* the close button stays in the corner */
 #panel-close {
   position: absolute;
-  top: 12px;
-  right: 12px;
+  top: 10px;
+  right: 10px;
 }
 
 /* the note in demos */
@@ -396,16 +422,18 @@ h1 {
 /* one block for each direction or line, without dots */
 #panel-trains,
 #lines {
+  margin: 0;
   padding: 0;
   list-style: none;
 }
 
 /* some room between the directions, and a line so they do not run together */
 #panel-trains li {
-  margin-top: 12px;
+  margin-top: 8px;
 }
 
 #panel-trains li + li {
+  margin-top: 14px;
   padding-top: 12px;
   border-top: 1px solid var(--city);
 }
@@ -431,16 +459,22 @@ h3 {
 
 /* the next trains are what people came for, numbers keep the same width while they count down */
 #panel-trains .trains {
-  font-size: 1.6rem;
+  font-size: 1.75rem;
   font-weight: 700;
-  line-height: 1.25;
+  line-height: 1.3;
   font-variant-numeric: tabular-nums;
+}
+
+/* why there are no trains is news too */
+#panel-trains .why {
+  font-weight: 700;
 }
 
 /* how often trains come is quieter */
 #panel-trains .often {
   color: var(--quiet);
-  line-height: 1.4;
+  font-size: 0.9375rem;
+  line-height: 1.45;
 }
 
 /* on wide screens everything at the bottom fits in one row */
@@ -478,11 +512,12 @@ h3 {
     width: 220px;
   }
 
-  /* the box sits in the top corner, away from the tracks and the name */
+  /* the box sits on the right under the words, because a stretched name needs the whole width */
+  /* app.ts measures how high the words are */
   #panel {
-    inset: 24px 24px auto auto;
+    inset: calc(var(--title, 200px) + 16px) 32px auto auto;
     width: 380px;
-    max-height: calc(100svh - 160px);
+    max-height: calc(100svh - var(--title, 200px) - 130px);
   }
 }
 
