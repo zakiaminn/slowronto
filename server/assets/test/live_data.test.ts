@@ -119,5 +119,5 @@ test("the name stretches for how slow the whole line is", () => {
     return extraFor(worstLine(addUpdate(nothingYet(), update, 0), 0))
   }
   // 14 minutes on a line of 70, half as long again, and twice as long
-  assert.deepEqual([1.2, 1.5, 2].map(name), [1, 3, 6])
+  assert.deepEqual([1.2, 1.5, 2].map(name), [2, 4, 8])
 })

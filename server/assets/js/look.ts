@@ -26,7 +26,7 @@ export const COLOURS = {
 }
 
 // our letters, and what to use until they are here
-export const FONT = '"National Park", system-ui, sans-serif'
+export const FONT = '"Overpass", system-ui, sans-serif'
 
 // how long the city and the name take to swell or calm down, in milliseconds
 export const SWELL_TIME = 1600

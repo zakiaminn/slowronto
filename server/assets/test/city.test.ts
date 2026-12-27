@@ -12,8 +12,9 @@ import { demoFrom } from "../js/demo.ts"
 import { hump } from "../js/glyph.ts"
 import type { Delay } from "../js/live_data.ts"
 import { STREETS } from "../js/streets.ts"
+import { LETTERS, WIDE_O } from "../js/letters.ts"
 import { COLUMNS, moved, ROWS, Warp } from "../js/warp.ts"
-import { extraFor, layoutName } from "../js/wordmark.ts"
+import { extraFor, heightOf, layoutName, outlineO } from "../js/wordmark.ts"
 import { sayDelay } from "../js/words.ts"
 import { map } from "./random_delays.ts"
 
@@ -101,31 +102,65 @@ test("the demo uses real stations and a plain sentence", () => {
   for (const search of ["", "?demo=", "?demo=line9", "?demo=toString"]) assert.equal(demoFrom(search), null)
 })
 
-test("the name gets up to 6 more o's", () => {
+test("the name gets up to 8 more o's", () => {
   // normal, faster than normal, a bit slow, twice as slow and much worse
-  assert.deepEqual([1, 0.5, 1.25, 2, 5].map(extraFor), [0, 0, 2, 6, 6])
+  assert.deepEqual([1, 0.5, 1.25, 2, 5].map(extraFor), [0, 0, 2, 8, 8])
 })
 
-test("the name keeps its width while the o's push the other letters aside", () => {
-  // every letter is as wide as it is high here
-  const name = (extra: number) => layoutName(extra, 900, () => 1)
-  // no delay, and all letters are the same
-  assert.equal(name(0).map(({ text }) => text).join(""), "Slowronto")
-  assert.ok(name(0).every(({ size, heat }) => size === 100 && heat === 0))
-  // any number works, because a new o grows slowly
-  for (const extra of [0.3, 1, 2.5, 6]) {
-    const letters = name(extra)
-    const last = letters[letters.length - 1]
-    assert.ok(Math.abs(last.x + last.size - 900) < 1e-6)
-    // the letters touch and never overlap
-    for (const [i, letter] of letters.entries()) if (i > 0) assert.ok(Math.abs(letter.x - letters[i - 1].x - letters[i - 1].size) < 1e-6)
+// the words on one line of the name, and how long that line is
+const lineOf = (letters: ReturnType<typeof layoutName>, line: number) => {
+  const own = letters.filter((letter) => letter.line === line)
+  return { text: own.map(({ text }) => text).join(""), long: Math.max(0, ...own.map(({ x, room }) => x + room)) }
+}
+
+test("the name keeps its size on a wide screen and only its o's get wider", () => {
+  const calm = layoutName(0, 2000, 80)
+  assert.deepEqual(lineOf(calm, 0).text, "Slowronto")
+  assert.ok(calm.every(({ wide }) => wide === 0))
+  const worst = layoutName(8, 2000, 80)
+  assert.equal(lineOf(worst, 0).text, "Slooooooooowronto")
+  // every letter is as big as before, and the o in the middle is the widest
+  assert.ok(worst.every(({ text, size }) => text === "S" || size === 80))
+  assert.equal(Math.max(...worst.map(({ room }) => room)), worst[6].room)
+  assert.ok(worst[6].wide === 1 && worst[2].wide < worst[3].wide && Math.abs(worst[2].wide - worst[10].wide) < 1e-6)
+  // only the 9 o's in the middle swell, the two in "wronto" never change
+  assert.deepEqual(worst.flatMap(({ swells }, i) => (swells ? [i] : [])), [2, 3, 4, 5, 6, 7, 8, 9, 10])
+  assert.ok(worst.every(({ swells, wide }) => swells || wide === 0))
+})
+
+test("the name always fits, and a long one takes two lines on a phone", () => {
+  // small phone, phone, tablet and laptop, with any number of o's because a new one grows slowly
+  for (const [room, normal] of [[280, 44], [335, 52], [704, 86], [1372, 86]]) {
+    for (let extra = 0; extra <= 8; extra += 0.1) {
+      const letters = layoutName(extra, room, normal)
+      const [first, second] = [lineOf(letters, 0), lineOf(letters, 1)]
+      assert.ok(first.long <= room + 1e-6 && second.long <= room + 1e-6, `${room} ${extra}`)
+      // it never gets so small that it is not the first thing you see
+      assert.ok(letters[1].size > normal * 0.7, `${room} ${extra}`)
+      // the second line starts with an o, and the letters touch and never overlap
+      assert.ok(second.text === "" || /^o+wronto$/.test(second.text), second.text)
+      for (const [i, letter] of letters.entries()) {
+        const last = letters[i - 1]
+        const start = last && last.line === letter.line ? last.x + last.room : 0
+        assert.ok(Math.abs(letter.x - start) < 1e-6)
+      }
+    }
   }
-  // the o in the middle is the biggest and the hottest, and both sides look the same
-  const worst = name(6)
-  assert.equal(worst.map(({ text }) => text).join(""), "Slooooooowronto")
-  assert.equal(Math.max(...worst.map(({ size }) => size)), worst[5].size)
-  assert.equal(Math.max(...worst.map(({ heat }) => heat)), worst[5].heat)
-  assert.ok(Math.abs(worst[3].size - worst[7].size) < 1e-6)
+  assert.equal(lineOf(layoutName(0, 335, 52), 1).text, "")
+  assert.notEqual(lineOf(layoutName(8, 335, 52), 1).text, "")
+  // two lines need more height
+  assert.ok(heightOf(layoutName(8, 335, 52), 52) > heightOf(layoutName(0, 335, 52), 52) * 1.5)
+})
+
+test("an o can be any width between normal and the widest", () => {
+  const numbers = (shape: string) => shape.split(" ").filter((part) => !/[A-Z]/.test(part)).map(Number)
+  // both ends are the ones from the font, with the same steps
+  assert.equal(outlineO(0), LETTERS.o.shape)
+  assert.equal(outlineO(1), WIDE_O.shape)
+  assert.equal(LETTERS.o.shape.replace(/[-\d]+/g, ""), WIDE_O.shape.replace(/[-\d]+/g, ""))
+  // halfway is halfway
+  const [normal, half, wide] = [0, 0.5, 1].map((share) => numbers(outlineO(share)))
+  assert.ok(half.every((number, i) => number === (normal[i] + wide[i]) / 2))
 })
 
 test("every street is near the city and has no repeated corners", () => {

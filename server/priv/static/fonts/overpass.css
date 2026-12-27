@@ -1,0 +1,15 @@
+/* Code Created by: Zaki Amin Ahmad
+ * December 27, 2026
+ * overpass.css
+ * Loads our letters, Overpass is a free font made for reading signs from far away
+ * its licence is in overpass-OFL.txt, and it has nothing to do with the signs of the TTC
+ */
+
+/* one file has every weight from normal to bold */
+@font-face {
+  font-family: "Overpass";
+  src: url("overpass.woff2") format("woff2");
+  font-weight: 400 700;
+  /* show other letters until these are here, so nobody waits for words */
+  font-display: swap;
+}
