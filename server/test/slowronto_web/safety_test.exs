@@ -26,8 +26,9 @@ defmodule SlowrontoWeb.SafetyTest do
 
   test "the page has no code or styles inside it, the browser would block them", %{conn: conn} do
     page = conn |> get("/") |> html_response(200)
-    # every script comes from a file
-    assert Regex.scan(~r/<script(?![^>]* src=)/, page) == []
+
+    # every script comes from a file, the name of the site for search engines is data and never runs
+    assert Regex.scan(~r/<script(?![^>]* src=)(?! type="application\/ld\+json">)/, page) == []
     # no styles in the page
     refute page =~ "<style"
     refute page =~ ~r/ style=/
