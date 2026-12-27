@@ -79,6 +79,67 @@ defmodule SlowrontoWeb.PageControllerTest do
     end
   end
 
+  test "search results say what the site is", %{conn: conn} do
+    page = conn |> get(~p"/") |> html_response(200)
+    # the title has the name and what people look for
+    [_, title] = Regex.run(~r/<title>([^<]+)</, page)
+    assert title =~ "Slowronto"
+    assert title =~ "Toronto subway delays"
+    # longer ones get cut off on phones
+    assert String.length(title) <= 60
+    # chat apps and search engines get the same description, and it fits too
+    [_, description] = Regex.run(~r/<meta name="description" content="([^"]+)"/, page)
+    assert page =~ ~s(<meta property="og:description" content="#{description}")
+    assert String.length(description) in 70..160
+    # the tab of a demo says that it is made up
+    assert conn |> get("/?demo=line1") |> html_response(200) =~ ~r/<title>[^<]*made-up/
+  end
+
+  test "search engines get the name of the site and nothing that is not true", %{conn: conn} do
+    page = conn |> get(~p"/") |> html_response(200)
+    # there is one block, and it is real JSON
+    assert [[json]] =
+             Regex.scan(~r/<script type="application\/ld\+json">(.*?)<\/script>/s, page,
+               capture: :all_but_first
+             )
+
+    # exactly these facts, so nobody adds stars or reviews that we do not have
+    assert Jason.decode!(json) == %{
+             "@context" => "https://schema.org",
+             "@type" => "WebSite",
+             "name" => "Slowronto",
+             "alternateName" => SlowrontoWeb.Endpoint.host(),
+             "url" => SlowrontoWeb.Endpoint.url() <> "/"
+           }
+
+    # the same name in the other places where Google looks for it
+    assert page =~ ~s(<meta property="og:site_name" content="Slowronto")
+    # a demo does not need it
+    refute conn |> get("/?demo=line1") |> html_response(200) =~ "ld+json"
+  end
+
+  test "the icons keep the same address when the pictures change", %{conn: conn} do
+    files = ~w(/images/favicon.svg /images/apple-touch-icon.png /images/preview.jpg)
+
+    # act like the real site, where ~p adds a code that changes with every new picture
+    for file <- files do
+      key = {:__phoenix_static__, file}
+      new = String.replace(file, ".", "-c0de.")
+      Phoenix.Config.cache(SlowrontoWeb.Endpoint, key, fn _ -> {:cache, {new, nil}} end)
+      on_exit(fn -> :ets.delete(SlowrontoWeb.Endpoint, key) end)
+    end
+
+    page = conn |> get(~p"/") |> html_response(200)
+
+    # the preview has the code, so chat apps get the new one, and this shows that the part above works
+    assert page =~ "/images/preview-c0de.jpg"
+    # the icons do not have it
+    icons = Regex.scan(~r/<link rel="(?:icon|apple-touch-icon)"[^>]* href="([^"]+)"/, page)
+
+    assert for([_, path] <- icons, do: path) ==
+             ~w(/favicon.ico /images/favicon.svg /images/apple-touch-icon.png)
+  end
+
   # nobody logs in, so we should not leave anything in the browser
   test "the home page sets no cookies", %{conn: conn} do
     # ask for the page

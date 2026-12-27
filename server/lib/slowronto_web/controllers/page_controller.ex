@@ -7,11 +7,22 @@ defmodule SlowrontoWeb.PageController do
   # use the shared controller setup
   use SlowrontoWeb, :controller
 
+  # says what the site is to people who never heard of it
+  @title "Slowronto: a live map of Toronto subway delays"
+  @description "See how slow the Toronto subway is right now. On this live map distance is travel time, " <>
+                 "so the city swells around delays. Made with live TTC data."
+
   # the home page
   def home(conn, _params) do
+    demo? = demo?(conn)
+
     conn
     # root.html.heex tells search engines to leave a demo out
-    |> assign(:demo?, demo?(conn))
+    |> assign(:demo?, demo?)
+    # the name on the browser tab, search engines show it too
+    |> assign(:title, if(demo?, do: "A made-up delay on Slowronto", else: @title))
+    # what search engines and chat apps show under the name
+    |> assign(:description, @description)
     # the one address of this page, without the extra parts that some links have
     |> assign(:address, url(~p"/"))
     # send back home.html.heex
