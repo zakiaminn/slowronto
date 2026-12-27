@@ -359,7 +359,8 @@ export class MapView {
     // always the whole city, zoom 1 also means that there is no button
     this.zoom = WHOLE
     this.fit(width, height, above, below)
-    this.draw(performance.now(), width, height)
+    // people see it small in a chat, so the words and lines are bigger than on the page
+    this.draw(performance.now(), width, height, 1.25)
     // go back to the screen
     Object.assign(this, { pen, scale, left, top, open, selected, zoom, tracksAt })
     return canvas
@@ -481,10 +482,9 @@ export class MapView {
   }
 
   // draws everything, from the bottom up
-  private draw(time: number, width: number, height: number): void {
+  // size is how big the lines and words are, small screens get smaller ones
+  private draw(time: number, width: number, height: number, size = Math.min(1.5, Math.max(1, width / 800))): void {
     const { pen } = this
-    // small screens get thinner lines
-    const size = Math.min(1.5, Math.max(1, width / 800))
     // land outside the city
     pen.fillStyle = COLOURS.outside
     pen.fillRect(0, 0, width, height)
@@ -769,7 +769,8 @@ export class MapView {
     const { width: wide, height: high } = this.boxFor(words, seen[0], style)
     // stay a bit away from the sides of the screen
     const most = width - wide / 2 - 4
-    const around = (some: Side[]) => seen.flatMap((at) => boxesAround(at, some, style.gap, wide, high))
+    // the best side goes first at all the places, because on the other side there can be another line in between
+    const around = (some: Side[]) => some.flatMap((side) => seen.flatMap((at) => boxesAround(at, [side], style.gap, wide, high)))
     // the corners touch the track, so they come after every place on a side
     const boxes = [...around(sides), ...(corners ? around(CORNERS) : [])].map((box) => ({ ...box, x: Math.min(most, Math.max(wide / 2 + 4, box.x)) }))
     const own = boxes.filter((box) => others.length === 0 || distanceTo(box, places) < distanceTo(box, others))

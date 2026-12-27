@@ -15,6 +15,9 @@ const HEIGHT = 675
 const EDGE = 26
 // how big the calm name is
 const NAME = 62
+// the letters of the sentence, and how far apart its lines are
+const SENTENCE = `600 26px ${FONT}`
+const LINE = 31
 // everything is in Toronto time, even when the phone is somewhere else
 const ZONE = "America/Toronto"
 
@@ -57,21 +60,35 @@ export function wrap(sentence: string, width: number, measure: (words: string) =
   return lines
 }
 
+// the same number of lines, but all about as long, so the last one is not a single word
+export function balance(sentence: string, width: number, measure: (words: string) => number): string[] {
+  const { length } = wrap(sentence, width, measure)
+  // make it narrower until it would need one more line, half as wide is always enough
+  let best = width
+  while (best > width / 2 && wrap(sentence, best - 5, measure).length === length) best -= 5
+  return wrap(sentence, best, measure)
+}
+
 // draws the map and puts the words on it
 export function makePicture(view: MapView, words: PictureWords): HTMLCanvasElement {
   const room = WIDTH - EDGE * 2
   const extra = extraFor(words.worst)
   // a long name takes two lines, so ask how high it is first
   const under = EDGE + heightOf(layoutName(extra, room, NAME), NAME)
-  // leave room for the words above and below the tracks
-  const canvas = view.picture(WIDTH, HEIGHT, under + (words.madeUp ? 118 : 84), 80)
+  // a pen that only measures, because the map has to know how many lines the sentence takes
+  const ruler = document.createElement("canvas").getContext("2d") as CanvasRenderingContext2D
+  ruler.font = SENTENCE
+  const lines = balance(words.sentence, room, (text) => ruler.measureText(text).width)
+  // leave room for the words above the tracks, and for the time and the name of a station below them
+  const above = under + 20 + lines.length * LINE + (words.madeUp ? 40 : 0)
+  const canvas = view.picture(WIDTH, HEIGHT, above, 124)
   const pen = canvas.getContext("2d") as CanvasRenderingContext2D
   pen.textAlign = "left"
   pen.textBaseline = "alphabetic"
   // the name, the same as on the page
   drawName(pen, EDGE, EDGE, room, NAME, extra)
   pen.fillStyle = COLOURS.text
-  let y = under + 36
+  let y = under + 38
 
   // say that a demo is made up, dark on light so nobody misses it
   if (words.madeUp) {
@@ -83,14 +100,14 @@ export function makePicture(view: MapView, words: PictureWords): HTMLCanvasEleme
     pen.fillStyle = COLOURS.lake
     pen.fillText(note, EDGE + 10, y)
     pen.fillStyle = COLOURS.text
-    y += 38
+    y += 40
   }
 
   // the sentence
-  pen.font = `600 22px ${FONT}`
-  for (const line of wrap(words.sentence, room, (text) => pen.measureText(text).width)) {
+  pen.font = SENTENCE
+  for (const line of lines) {
     pen.fillText(line, EDGE, y)
-    y += 27
+    y += LINE
   }
 
   // the time, and the small print
