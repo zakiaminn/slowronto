@@ -4,9 +4,9 @@
  * Turns arrivals, delays and line states into the plain words people read
  */
 
+import type { Look } from "./bar.ts"
 import type { CityMap } from "./city_map.ts"
 import { lineEnds } from "./city_map.ts"
-import type { Look } from "./glyph.ts"
 import type { Delay, LiveData, Trip } from "./live_data.ts"
 import { ageNow, arrivalsNow, delaysNow, isClosed, isLive, sayAge, vehiclesNow } from "./live_data.ts"
 
@@ -191,7 +191,7 @@ function sayShort(delays: Delay[]): [short: string, look: Look] {
 // says how a line without a delay is doing in one or two words, sayState has the long version
 function shortState(data: LiveData, line: string, now: number): [short: string, look: Look] {
   const state = data.lines[line]
-  if (isClosed(data, line, now)) return ["Closed", "unknown"]
+  if (isClosed(data, line, now)) return ["Closed", "closed"]
   if (state === "no_service" && isLive(data, "subway_alerts", now)) return ["No service", "stopped"]
   // an alert about delays that we did not see ourselves
   const warned = data.alerts.some(({ effect, lines }) => effect === "significant_delays" && lines.includes(line))

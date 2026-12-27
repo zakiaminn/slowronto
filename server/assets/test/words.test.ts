@@ -221,7 +221,7 @@ test("the list says how every line is doing and never mixes up the reasons", () 
 
 test("the strip says how every line is doing in one or two words", () => {
   const short = (data: LiveData, now = NOW) => sayLines(map, data, null, now).map(({ short, look }) => `${short}, ${look}`)
-  assert.deepEqual(short(known()), ["Normal, fine", "Normal, fine", "Measuring, unknown", "No data, unknown", "Closed, unknown"])
+  assert.deepEqual(short(known()), ["Normal, fine", "Normal, fine", "Measuring, unknown", "No data, unknown", "Closed, closed"])
   // the worst part of a line counts, and no trains is worse than slow
   const both = known({ delays: [NONE, SLOW, { ...SLOW, from: "Finch", to: "Sheppard-Yonge", minutes: 11 }, { ...SLOW, line: "2" }] })
   assert.deepEqual(short(both).slice(0, 2), ["+14 min, slow", "No service, stopped"])
