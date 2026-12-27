@@ -6,10 +6,10 @@
 
 import assert from "node:assert/strict"
 import { test } from "node:test"
+import { lengthOf } from "../js/bar.ts"
 import { piecesBetween, toGrid, toTracks, trackSlowness, turned, vehicleToGrid } from "../js/city_map.ts"
 import { CITY, LAKE } from "../js/city_outline.ts"
 import { demoFrom } from "../js/demo.ts"
-import { hump } from "../js/glyph.ts"
 import type { Delay } from "../js/live_data.ts"
 import { STREETS } from "../js/streets.ts"
 import { LETTERS, WIDE_O } from "../js/letters.ts"
@@ -170,11 +170,11 @@ test("every street is near the city and has no repeated corners", () => {
   }
 })
 
-test("a slower line gets a higher hump, up to a limit", () => {
-  // the height is the second number of the top
-  const top = (slowness: number) => Number(hump(slowness).split(" ")[4])
-  assert.ok(top(1.2) > top(2) && top(2) > top(3))
-  assert.equal(top(3), top(5))
+test("a slower line gets a longer bar, up to a limit", () => {
+  assert.deepEqual([1, 1.2, 2, 3, 5].map((slowness) => lengthOf("slow", slowness)), [1, 1.2, 2, 3, 3])
+  assert.equal(lengthOf("stopped", 5), 3)
+  // a line that is fine, closed or unknown never looks slow
+  for (const look of ["fine", "closed", "unknown"] as const) assert.equal(lengthOf(look, 5), 1)
 })
 
 test("a live delay swells the city where it is, and nowhere when there is none", () => {
