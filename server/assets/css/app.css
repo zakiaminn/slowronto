@@ -200,8 +200,15 @@ h1 {
   font-weight: 700;
 }
 
-/* show which one the mouse is on */
-#strip a:hover {
+/* show which one the mouse is on, phones have no mouse and would keep the colour after a tap */
+@media (hover: hover) {
+  #strip a:hover {
+    background: var(--city);
+  }
+}
+
+/* show that the tap arrived */
+#strip a:active {
   background: var(--city);
 }
 
@@ -255,11 +262,32 @@ h1 {
   cursor: pointer;
 }
 
-/* show which one the mouse is on */
-#controls select:enabled:hover,
-#controls button:enabled:hover,
-#panel-close:hover {
+/* show which one the mouse is on, only when there is a mouse */
+@media (hover: hover) {
+  #controls select:enabled:hover,
+  #controls button:enabled:hover,
+  #panel-close:hover {
+    background: var(--city);
+  }
+}
+
+/* show that the press arrived */
+#controls button:enabled:active,
+#panel-close:active {
   background: var(--city);
+}
+
+/* buttons also get a tiny bit smaller while they are pressed, unless the person asked for less motion */
+@media (prefers-reduced-motion: no-preference) {
+  #controls button,
+  #panel-close {
+    transition: transform 160ms ease-out;
+  }
+
+  #controls button:enabled:active,
+  #panel-close:active {
+    transform: scale(0.97);
+  }
 }
 
 /* the list takes the space that is left, and may get small on tiny phones */
