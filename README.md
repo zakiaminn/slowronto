@@ -40,7 +40,8 @@ Every running copy asks the TTC for data, so stop the ones you do not need.
 
 1. Follow the steps above on the server, with `PHX_HOST` in `.env` set to the web address, like `slowronto.example.com`.
 2. If port 4000 is taken, change `SLOWRONTO_PORT` in `.env`.
-3. Point the Cloudflare Tunnel at `http://localhost:4000`. If the tunnel runs in Docker too, put both on the same Docker network and use `http://slowronto:4000`.
+3. Make a tunnel in the Cloudflare dashboard with your address, and let it send visitors to `http://slowronto:4000`. Put its token in `.env`, and take the `#` away before `COMPOSE_PROFILES=tunnel`. The tunnel then starts with the site.
+4. If you already run a tunnel on the server itself, leave that part out and point it at `http://localhost:4000`.
 
 Only the server itself can open that port, so the tunnel is the only way in. To update, run `git pull` and then the `docker compose up` command again. The site is gone for a few seconds.
 
