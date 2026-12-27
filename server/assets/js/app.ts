@@ -80,6 +80,12 @@ function showStatus(): void {
   const vehicles = vehiclesNow(data, now)
   if (vehicles !== drawn) loaded.view.setVehicles(vehicles)
   drawn = vehicles
+  // the server wrote how the subway is doing into the page, keep that until the first live news comes or it gets old
+  if (!demo && data.receivedAt === 0 && performance.now() <= data.old_after * 1000) {
+    // the share picture and screen readers use the same sentence
+    setHeadline(part("headline").textContent ?? "")
+    return
+  }
   // a demo plays its own delay
   if (!demo) showDelays(delaysNow(data, now), worstLine(data, now), sayHeadline(data, now))
   const lines = sayLines(loaded.map, data, demo, now)
