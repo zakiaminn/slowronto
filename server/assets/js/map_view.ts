@@ -497,8 +497,8 @@ export class MapView {
     this.drawVehicles(time, bigger)
     this.drawTracks(bigger)
     this.drawSelected(bigger)
-    // the words stay out from under the station box
-    this.drawLabels(this.open[2], size)
+    // the words stay out from under the station box, and when we are close the map does not move out of its way
+    this.drawLabels(this.zoom.by > 1.01 ? width - this.coveredGoal[1] : this.open[2], size)
     if (this.zoom.by > 1) this.drawBands(width, height)
   }
 
@@ -654,8 +654,9 @@ export class MapView {
       this.writeMinutes(0, width, size)
       this.writeEnds(0, width, size, written)
     }
-    // the open station
-    if (this.selected && !written.has(this.selected)) this.writeStation(this.selected, [...ABOVE, ...BELOW], 21, width, size)
+    // the open station, when we are close its name goes beside it like all others, or it could look like the name of the next one
+    const near: Side[] = this.zoom.by >= NAMES ? ["right", "left"] : []
+    if (this.selected && !written.has(this.selected)) this.writeStation(this.selected, [...near, ...ABOVE, ...BELOW], 21, width, size)
     if (this.selected) written.add(this.selected)
     // the minutes of the other slow parts come before any of their names, because the minutes matter more
     for (let i = 1; i < this.labels.length; i++) this.writeMinutes(i, width, size)
@@ -760,7 +761,9 @@ export class MapView {
   private write(words: string, places: Point[], sides: Side[], style: Style, width: number, options: Options = {}): void {
     const { skip = false, corners = false, others = [] } = options
     // when we are close, words only go next to places that are still on the screen
-    const [top, bottom] = this.bands()
+    const [top, low] = this.bands()
+    // an open station box covers the lowest part, it starts about 30 pixels under the room we made for it
+    const bottom = Math.min(low, low + 30 - this.coveredGoal[0])
     const seen = this.zoom.by > 1.01 ? places.filter(({ x, y }) => x > 0 && x < width && y > top && y < bottom) : places
     if (seen.length === 0) return
     const { width: wide, height: high } = this.boxFor(words, seen[0], style)
