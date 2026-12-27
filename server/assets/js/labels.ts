@@ -48,6 +48,19 @@ export function isFree(box: Box, words: Box[]): boolean {
   return words.every((other) => shared(box, other) === 0)
 }
 
+// true if a box does not cover any tracks
+export function isOffTrack(box: Box, track: Point[]): boolean {
+  return !track.some(({ x, y }) => Math.abs(x - box.x) < box.width / 2 && Math.abs(y - box.y) < box.height / 2)
+}
+
+// how far a box is from the closest of some places, 0 when one is inside it
+export function distanceTo(box: Box, places: Point[]): number {
+  const gaps = places.map(({ x, y }) =>
+    Math.hypot(Math.max(0, Math.abs(x - box.x) - box.width / 2), Math.max(0, Math.abs(y - box.y) - box.height / 2)),
+  )
+  return Math.min(...gaps)
+}
+
 // the box that covers the least, and the first one of those when there are more
 export function clearest(boxes: Box[], words: Box[], track: Point[]): Box {
   // how bad a box is
