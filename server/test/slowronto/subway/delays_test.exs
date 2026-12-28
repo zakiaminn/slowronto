@@ -167,6 +167,55 @@ defmodule Slowronto.Subway.DelaysTest do
     assert Enum.all?(extras, &(abs(&1) < 60))
   end
 
+  # a morning where trains start at P6 every few minutes, and the feed only has them after they left
+  # the first train from P0 is in the feed the whole time, so it looks like the only one that comes
+  defp first_trains(minutes, joins) do
+    directions = MadeUpLine.directions()
+    # each train, the platform it starts at, the minute it leaves and the minute the feed has it
+    trains = [{"far", 0, 45, 0} | for(leaves <- joins, do: {"join #{leaves}", 6, leaves, leaves})]
+
+    history =
+      for half <- 0..(minutes * 2), minute = half / 2, reduce: History.new() do
+        history ->
+          now = MadeUpLine.at(minute)
+
+          trips =
+            for {vehicle, first, leaves, seen} <- trains,
+                minute >= seen,
+                # every platform it did not get to yet
+                stops =
+                  for(
+                    place <- first..12,
+                    time = MadeUpLine.at(leaves + (place - first) * 2),
+                    time >= now,
+                    do: %{stop_id: "P#{place}", time: time}
+                  ),
+                stops != [],
+                do: %{line: "1", vehicle_id: vehicle, trip_id: vehicle, stops: stops}
+
+          History.add(history, directions, trips, now)
+      end
+
+    trips = History.trips(history, directions)
+    # the ride after P6 has to be measured, or finding nothing would mean nothing
+    assert Enum.any?(trips, &(&1.from >= 6 and &1.extra != nil))
+    Delays.find(directions, trips, [])
+  end
+
+  test "trains that join in the middle of the line are not a delay before we can see them" do
+    # one every 6 minutes, like at Wilson on Sunday, December 27
+    for minutes <- 15..50//5,
+        do: assert(first_trains(minutes, Enum.to_list(0..42//6)) == [])
+  end
+
+  test "a long gap is still found where trains join in the middle of the line" do
+    # the last one left at minute 6, and nobody comes for 39 minutes
+    delays = first_trains(40, [0, 6])
+    assert [_ | _] = delays
+    # all of them are after the platform where trains join
+    assert Enum.all?(delays, &(&1.to > 6))
+  end
+
   test "times from weeks ago never turn into a delay" do
     # Line 6 really sent these, the feed reader throws them out but this has to be safe too
     ancient = fn trips, _minute ->

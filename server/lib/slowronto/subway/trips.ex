@@ -18,6 +18,8 @@ defmodule Slowronto.Subway.Trips do
   @old_ride 1800
   # a train that got to a platform longer ago than this was parked there, for example all night
   @parked 3600
+  # a run that we saw start longer ago than this may have started further back, we forget old places
+  @joined 3000
 
   # the same in minutes, for the page that explains how this works
   def ride_minutes, do: div(@ride, 60)
@@ -74,6 +76,8 @@ defmodule Slowronto.Subway.Trips do
         runs = runs(direction, trains, now),
         # a train that others passed is parked, it must not count
         parked = parked(runs),
+        # the places where trains start in the middle of the line
+        joins = joins(direction, trains, now),
         # the time a train waited to start its run is not part of a ride
         runs = Enum.map(runs, &%{&1 | stops: under_way(&1.stops)}),
         moving = Enum.reject(runs, &(&1.train in parked)),
@@ -82,7 +86,7 @@ defmodule Slowronto.Subway.Trips do
       # the extra seconds, each one is nil when we cannot tell
       extra = %{
         ride: ride(direction, runs, moving, from, trip_end(direction, from), now),
-        wait: wait(direction, trains, parked, from)
+        wait: wait(direction, trains, parked, from, seen_until(direction, joins, from, now))
       }
 
       {{direction.line, elem(direction.platforms, from)}, extra}
@@ -193,6 +197,33 @@ defmodule Slowronto.Subway.Trips do
   defp under_way([{place, _time} | rest]) when place > 1, do: rest
   defp under_way(stops), do: stops
 
+  # the places where trains started a run in the middle of the line, sorted
+  # the feed only has those trains when they leave, so more of them can come at any time
+  defp joins(direction, trains, now) do
+    for {{line, _vehicle}, places} <- trains,
+        line == direction.line,
+        # everywhere it was or will be in this direction, with the time
+        stops =
+          for({id, {_state, time}} <- places, place = direction.places[id], do: {time, place}),
+        stops != [],
+        # where it was first
+        {time, place} = Enum.min(stops),
+        # a run from the start of the line can begin at place 1, because the first one is left out
+        place > 1 and place < direction.last,
+        now - time <= @joined,
+        uniq: true,
+        do: place
+  end
+
+  # until when we know every train that gets to this place, or nil when we know them all
+  # a train that joins further back still has to drive here, so it cannot be here before that
+  defp seen_until(direction, joins, from, now) do
+    case Enum.filter(joins, &(&1 <= from)) do
+      [] -> nil
+      before -> now + normal(direction, Enum.max(before), from)
+    end
+  end
+
   # trains stay in order on a track, so one that others passed is not in service
   defp parked(runs) do
     # everyone who was at each place, and how far they got
@@ -281,11 +312,12 @@ defmodule Slowronto.Subway.Trips do
   defp normal(%{clock: clock}, from, to), do: elem(clock, to) - elem(clock, from)
 
   # nobody knows how long people wait at the first platform, trains sit there
-  defp wait(_direction, _trains, _parked, 0), do: nil
+  defp wait(_direction, _trains, _parked, 0, _seen_until), do: nil
 
   # the extra seconds for the wait, which is half of the gap between trains
-  defp wait(direction, trains, parked, from) do
+  defp wait(direction, trains, parked, from, seen_until) do
     platform = elem(direction.platforms, from)
+    normal = elem(direction.gaps, from)
 
     # when each train gets or got to this platform
     visits =
@@ -300,14 +332,30 @@ defmodule Slowronto.Subway.Trips do
 
     # the gap we are in, and the one after it
     times = if last, do: [last | next], else: next
-    gaps = times |> Enum.zip_with(Enum.drop(times, 1), &(&2 - &1)) |> Enum.filter(&(&1 > 0))
+
+    gaps =
+      times
+      |> Enum.zip(Enum.drop(times, 1))
+      |> Enum.map(&gap(&1, seen_until, normal))
+      |> Enum.filter(&(&1 > 0))
 
     # without a next train we cannot tell
     if next != [] and gaps != [] do
       # more people end up waiting in a long gap than in a short one, so long gaps count for more
       gap = Enum.sum(Enum.map(gaps, &(&1 * &1))) / Enum.sum(gaps)
-      (gap - elem(direction.gaps, from)) / 2
+      (gap - normal) / 2
     end
+  end
+
+  # the seconds between two trains, when no other train can come between them
+  defp gap({one, two}, seen_until, _normal) when seen_until == nil or two <= seen_until,
+    do: two - one
+
+  # another train can still join before the second one, so only the part we are sure of counts
+  # and only when that is already longer than normal, because a short part says nothing
+  defp gap({one, _two}, seen_until, normal) do
+    sure = seen_until - one
+    if sure > normal, do: sure, else: 0
   end
 
   # the first two different trains
