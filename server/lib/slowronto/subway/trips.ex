@@ -149,17 +149,20 @@ defmodule Slowronto.Subway.Trips do
 
   # true if this train is in this direction right now, false when it turned around or went to bed
   defp here?(direction, places),
-    do: Enum.any?(places, fn {id, {state, _}} -> state != :gone and direction.places[id] end)
+    do: Enum.any?(places, fn {id, {state, _, _}} -> state != :gone and direction.places[id] end)
 
   # what each train did on its newest run in this direction
   defp runs(direction, trains, now) do
+    # when each train was last at the first stop after the start of the line
+    left = left(direction, trains)
+
     for {{line, _vehicle} = train, places} <- trains, line == direction.line do
       # everywhere it has been, newest first, with nil for platforms of the other direction
       been =
         for(
-          {id, {state, time}} <- places,
+          {id, {state, time, seen}} <- places,
           state != :coming and now - time <= @parked,
-          do: {time, direction.places[id]}
+          do: visit(direction, direction.places[id], time, seen, Map.delete(left, train))
         )
         |> Enum.sort(:desc)
 
@@ -172,6 +175,35 @@ defmodule Slowronto.Subway.Trips do
     # some trains have not been anywhere here yet
     |> Enum.reject(&(&1.stops == []))
   end
+
+  # when each train was last at place 1, as a map from train to time
+  defp left(direction, trains) do
+    for {{line, _vehicle} = train, places} <- trains,
+        line == direction.line,
+        {id, {state, _time, seen}} <- places,
+        state != :coming and direction.places[id] == 1,
+        into: %{},
+        do: {train, seen}
+  end
+
+  # the time and the place of a visit, and the time is when the train got there
+  # but the feed can say a train is at place 1 for minutes while it still turns around at the end
+  # it is only late there when it leaves more than a normal gap after the train in front of it
+  defp visit(%{last: last} = direction, 1, time, seen, others) when last > 1 do
+    case for({_train, left} <- others, left <= seen, do: left) do
+      # it is the first one, so nobody can say if it was late
+      [] ->
+        {seen, 1}
+
+      # the time it should have left, but never before it got there or after it left
+      before ->
+        should = Enum.max(before) + elem(direction.gaps, 1)
+        {should |> min(seen) |> max(time), 1}
+    end
+  end
+
+  # everywhere else we can believe the feed
+  defp visit(_direction, place, time, _seen, _others), do: {time, place}
 
   # walks back in time from the newest stop, and gives back the run from its start
   defp newest_run(been, last) do
@@ -204,7 +236,11 @@ defmodule Slowronto.Subway.Trips do
         line == direction.line,
         # everywhere it was or will be in this direction, with the time
         stops =
-          for({id, {_state, time}} <- places, place = direction.places[id], do: {time, place}),
+          for(
+            {id, {_state, time, _seen}} <- places,
+            place = direction.places[id],
+            do: {time, place}
+          ),
         stops != [],
         # where it was first
         {time, place} = Enum.min(stops),
@@ -321,7 +357,7 @@ defmodule Slowronto.Subway.Trips do
 
     # when each train gets or got to this platform
     visits =
-      for {{line, _} = train, %{^platform => {state, time}}} <- trains,
+      for {{line, _} = train, %{^platform => {state, time, _seen}}} <- trains,
           line == direction.line,
           state != :coming or train not in parked,
           do: {state, time}
