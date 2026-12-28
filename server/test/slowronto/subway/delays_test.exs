@@ -51,9 +51,13 @@ defmodule Slowronto.Subway.DelaysTest do
     assert find.(short.([])) == []
     assert %{extra: extra} = hd(History.trips(short.([]), directions))
     assert abs(extra) < 60
-    # 6 more minutes on each of the two rides in the middle
-    assert [%{from: 0, to: 4} = delay] = find.(short.(slow: {1, 3, 360}))
-    assert_in_delta delay.extra, 720, 60
+    # 12 more minutes on the ride from P2 to P3, or more because the trains behind it have to wait
+    assert [%{from: 0, to: 4} = delay] = find.(short.(slow: {2, 3, 720}))
+    assert delay.extra > 660
+    # everyone is held at P1 for 15 minutes, right after the start of the line
+    held = MadeUpLine.history(64, directions: directions, hold: {1, 45, 60})
+    assert [%{extra: extra} | _] = find.(held)
+    assert extra > 600
   end
 
   test "a small slowdown is not shown" do
@@ -214,6 +218,68 @@ defmodule Slowronto.Subway.DelaysTest do
     assert [_ | _] = delays
     # all of them are after the platform where trains join
     assert Enum.all?(delays, &(&1.to > 6))
+  end
+
+  # trains that turn around at P0, where the feed says for 14 minutes that they are at P1 already
+  # they leave every 4 minutes like normal, and slow adds seconds to the rides from P1 to P5
+  # gives back the extra seconds of the whole trip from P0, and the delays
+  defp turning_around(minutes, slow \\ 0) do
+    directions = MadeUpLine.directions()
+    # the seconds from P1 to each platform
+    ride = fn place -> (place - 1) * 120 + min(place - 1, 4) * slow end
+
+    history =
+      for half <- 0..(minutes * 2), minute = half / 2, reduce: History.new() do
+        history ->
+          now = MadeUpLine.at(minute)
+
+          trips =
+            for number <- 0..20,
+                # when it really leaves P1
+                leaves = MadeUpLine.at(number * 4),
+                now >= leaves - 14 * 60,
+                # while it waits the feed says it is at P1 now, so all its times move with the clock
+                starts = min(leaves, now),
+                stops =
+                  for(
+                    place <- 1..12,
+                    time = starts + ride.(place),
+                    time >= now,
+                    do: %{stop_id: "P#{place}", time: time}
+                  ),
+                stops != [],
+                do: %{line: "1", vehicle_id: "#{number}", trip_id: "#{number}", stops: stops}
+
+          History.add(history, directions, trips, now)
+      end
+
+    trips = History.trips(history, directions)
+    {hd(trips).extra, Delays.find(directions, trips, [])}
+  end
+
+  test "a train that is still turning around at the end of the line is not a delay" do
+    # like at Mount Dennis on Sunday, December 27
+    for minutes <- 30..60//5 do
+      assert {extra, []} = turning_around(minutes)
+      # the trip was measured and is on time
+      assert_in_delta extra, 0, 60
+    end
+  end
+
+  test "a slow ride right after the end of the line is still found" do
+    # the trip from P0 has 3 of the rides that take 4 minutes longer
+    assert {extra, [_ | _]} = turning_around(60, 240)
+    assert_in_delta extra, 720, 60
+  end
+
+  test "trains that are held right after the end of the line are found" do
+    # everyone waits at P1 from minute 40 to minute 55, so nobody leaves it for a long time
+    delays = delays(57, hold: {1, 40, 55})
+    assert %{from: from, extra: extra} = Enum.max_by(delays, & &1.extra)
+    assert from in 0..1
+    assert extra > 600
+    # and 20 minutes after it ended all is well
+    assert delays(77, hold: {1, 40, 55}) == []
   end
 
   test "times from weeks ago never turn into a delay" do

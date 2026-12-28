@@ -19,8 +19,9 @@ defmodule Slowronto.Subway.Tracker do
   def new, do: %{looked_at: nil, trains: %{}}
 
   # adds one new download, trips are the trains in the feed and now is when the feed was made
-  # trains is a map from {line, vehicle} to a map from platform to {state, time}
+  # trains is a map from {line, vehicle} to a map from platform to {state, time, seen}
   # the state is :coming, :here or :gone, and the time is when it gets or got there
+  # seen is the last time it was at the platform, which is about when it left, or nil before that
   def look(tracker, trips, now) do
     # start over if we missed too much, or if the time went backwards
     known =
@@ -54,24 +55,27 @@ defmodule Slowronto.Subway.Tracker do
 
   # the second part is the time in the feed, or nil when the platform is not in it
   # still at the platform, so keep the time it got there
-  defp step({:here, since}, time, _now) when time != nil, do: {:here, since}
+  defp step({:here, since, _seen}, time, now) when time != nil, do: {:here, since, now}
   # it just left
-  defp step({:here, since}, nil, _now), do: {:gone, since}
+  defp step({:here, since, seen}, nil, _now), do: {:gone, since, seen}
   # it left a while ago, returning nil forgets it
-  defp step({:gone, since}, nil, now), do: if(now - since <= @forget, do: {:gone, since})
+  defp step({:gone, since, seen}, nil, now),
+    do: if(now - since <= @forget, do: {:gone, since, seen})
 
   # it left but is in the feed again
-  defp step({:gone, since}, time, now) do
+  defp step({:gone, since, _seen}, time, now) do
     # that is a hiccup if it is there right now, or else a new round
     if time <= now + @due and now - since < @round,
-      do: {:here, since},
+      do: {:here, since, now},
       else: step(nil, time, now)
   end
 
   # it was coming and is not in the feed any more, so it got there or it turned off
-  defp step({:coming, time}, nil, now), do: if(time <= now + @due, do: {:gone, min(time, now)})
+  defp step({:coming, time, nil}, nil, now),
+    do: if(time <= now + @due, do: {:gone, min(time, now), min(time, now)})
+
   # it is there now
-  defp step(_known, time, now) when time <= now + @here, do: {:here, min(time, now)}
+  defp step(_known, time, now) when time <= now + @here, do: {:here, min(time, now), now}
   # it is still on the way
-  defp step(_known, time, _now), do: {:coming, time}
+  defp step(_known, time, _now), do: {:coming, time, nil}
 end

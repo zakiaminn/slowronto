@@ -31,13 +31,18 @@ defmodule Slowronto.Subway.TrackerTest do
         {1120, [train([{"B", 1180}])]}
       ])
 
-    assert trains == %{{"1", "101"} => %{"A" => {:gone, 1060}, "B" => {:coming, 1180}}}
+    assert trains == %{
+             {"1", "101"} => %{"A" => {:gone, 1060, 1060}, "B" => {:coming, 1180, nil}}
+           }
   end
 
-  test "a train that is held keeps the time it got there" do
+  test "a train that is held keeps the time it got there, and the time we last saw it there" do
     # the feed says now for 10 minutes
     downloads = for now <- 1000..1600//60, do: {now, [train([{"A", now}, {"B", now + 120}])]}
-    assert %{{"1", "101"} => %{"A" => {:here, 1000}}} = follow(downloads)
+    assert %{{"1", "101"} => %{"A" => {:here, 1000, 1600}}} = follow(downloads)
+    # both stay when it leaves
+    left = follow(downloads ++ [{1660, [train([{"B", 1780}])]}])
+    assert %{{"1", "101"} => %{"A" => {:gone, 1000, 1600}}} = left
   end
 
   test "a stop that leaves the feed long before its time was not reached" do
@@ -45,23 +50,23 @@ defmodule Slowronto.Subway.TrackerTest do
     assert follow([{1000, [train([{"A", 1300}])]}, {1030, []}]) == %{}
     # this one was so close that it must have been there
     trains = follow([{1000, [train([{"A", 1060}])]}, {1030, []}])
-    assert trains == %{{"1", "101"} => %{"A" => {:gone, 1030}}}
+    assert trains == %{{"1", "101"} => %{"A" => {:gone, 1030, 1030}}}
   end
 
   test "a new round is not mixed up with the last one" do
     # it was at A, and 20 minutes later it is on its way there again
     looks = for now <- 1060..2200//60, do: {now, [train([{"B", 9000}])]}
     trains = follow([{1000, [train([{"A", 1000}])]}] ++ looks ++ [{2260, [train([{"A", 2500}])]}])
-    assert %{"A" => {:coming, 2500}} = trains[{"1", "101"}]
+    assert %{"A" => {:coming, 2500, nil}} = trains[{"1", "101"}]
   end
 
   test "after 5 minutes without news it starts over" do
     # the old place would be a guess
     trains = follow([{1000, [train([{"A", 1000}])]}, {1400, [train([{"B", 1460}])]}])
-    assert trains == %{{"1", "101"} => %{"B" => {:coming, 1460}}}
+    assert trains == %{{"1", "101"} => %{"B" => {:coming, 1460, nil}}}
     # the same when the clock of the feed jumps back
     trains = follow([{9000, [train([{"A", 9000}])]}, {1400, [train([{"B", 1460}])]}])
-    assert trains == %{{"1", "101"} => %{"B" => {:coming, 1460}}}
+    assert trains == %{{"1", "101"} => %{"B" => {:coming, 1460, nil}}}
   end
 
   test "trains without a vehicle are left out, because we could not follow them" do
