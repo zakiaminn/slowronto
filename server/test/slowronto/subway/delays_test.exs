@@ -122,6 +122,67 @@ defmodule Slowronto.Subway.DelaysTest do
     assert delays(60, edit: parked) == []
   end
 
+  # the directions when the first train of the day leaves P0 at this minute
+  defp opening(minute) do
+    first =
+      for place <- 0..12, into: %{}, do: {{"1", "P#{place}"}, MadeUpLine.at(minute + place * 2)}
+
+    Trips.directions(MadeUpLine.times(), first)
+  end
+
+  test "trains that wait for the first planned time are not a delay" do
+    # one train drives to P3 early, waits there from minute 2 to minute 26, and then goes on
+    # it leaves P3 exactly when the first train is planned there
+    find = fn directions, minutes ->
+      history =
+        for minute <- 0..minutes, reduce: History.new() do
+          history ->
+            now = MadeUpLine.at(minute)
+            leaves = fn place -> if place < 4, do: (place - 2) * 2, else: 26 + (place - 3) * 2 end
+            # the feed says it is at P3 the whole time it waits there
+            time = fn place ->
+              if place == 3, do: min(max(minute, 2), 26), else: leaves.(place)
+            end
+
+            stops = for place <- 2..11, time.(place) >= minute, do: {place, time.(place)}
+            stops = for {place, at} <- stops, do: %{stop_id: "P#{place}", time: MadeUpLine.at(at)}
+            train = %{line: "1", vehicle_id: "7", trip_id: "first", stops: stops}
+            History.add(history, directions, if(stops == [], do: [], else: [train]), now)
+        end
+
+      Delays.find(directions, History.trips(history, directions), [])
+    end
+
+    # without the first planned times it looks like a slow ride
+    assert find.(MadeUpLine.directions(), 38) != []
+    # with them it never does
+    for minutes <- [10, 20, 26, 30, 34, 38], do: assert(find.(opening(20), minutes) == [])
+  end
+
+  test "the time before the first planned train is not a long wait" do
+    # one train without passengers goes at minute 0, and the first real one is planned at minute 28
+    changes = [missing: 1..6]
+    minutes = [30, 32, 34, 36, 40]
+
+    find = fn directions, minute ->
+      history = MadeUpLine.history(minute, [directions: directions] ++ changes)
+      Delays.find(directions, History.trips(history, directions), [])
+    end
+
+    # without the first planned times it looks like a gap of 28 minutes
+    assert Enum.any?(minutes, &(find.(MadeUpLine.directions(), &1) != []))
+    # with them it never does
+    for minute <- minutes, do: assert(find.(opening(28), minute) == [])
+  end
+
+  test "a first train that gets stuck on the way is still found" do
+    # the first train of the day is on time until P5, and then it is held for 15 minutes
+    directions = opening(0)
+    history = MadeUpLine.history(25, directions: directions, hold: {5, 8, 25})
+    assert [_ | _] = found = Delays.find(directions, History.trips(history, directions), [])
+    assert Enum.any?(found, &(&1.extra > 600))
+  end
+
   test "a train that was parked all night is not hours late in the morning" do
     directions = MadeUpLine.directions()
     # it is at P5 for five hours, and then it goes one platform further every 2 minutes
