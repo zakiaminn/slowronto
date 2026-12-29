@@ -132,8 +132,8 @@ defmodule Slowronto.Subway.Board do
 
     # true if the schedule has trains this hour
     planned? = Enum.any?(info.times, fn {{of_line, _, _}, _} -> of_line == line end)
-    # true if an alert says part of it is not running
-    stopped? = Enum.any?(info.alerts, &(&1.effect == :no_service and line in &1.lines))
+    # true if part of it is not running
+    stopped? = stopped?(line, info)
 
     cond do
       # no trains planned and none coming, it is just closed
@@ -149,6 +149,23 @@ defmodule Slowronto.Subway.Board do
       # trains are coming but we did not see enough of them yet
       true -> :running
     end
+  end
+
+  # true if an alert says that a part of this line has no trains
+  defp stopped?(line, info) do
+    # delays.ex already found the parts, and it leaves out one closed station that trains still go past
+    Enum.any?(info.delays, &(&1.kind == :no_service and &1.direction.line == line)) or
+      Enum.any?(info.alerts, fn alert ->
+        alert.effect == :no_service and line in alert.lines and not placed?(alert, line, info)
+      end)
+  end
+
+  # true if delays.ex could find out where on this line the alert is
+  # when it could not, we have to believe that it is about a part of the line
+  defp placed?(alert, line, info) do
+    # a line is only in here when its delays were looked for
+    Map.has_key?(info.slowness, line) and
+      Enum.any?(alert.stops, &Map.has_key?(info.names, &1))
   end
 
   # true if we could measure at least half of the trips that can show a delay
