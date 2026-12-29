@@ -21,12 +21,16 @@ defmodule Slowronto.Subway.Trips do
   # a run that we saw start longer ago than this may have started further back, we forget old places
   @joined 3000
 
+  # a train that left more than this many seconds before the first planned one had no passengers
+  @early 120
+
   # the same in minutes, for the page that explains how this works
   def ride_minutes, do: div(@ride, 60)
   def memory_minutes, do: div(@memory, 60)
 
   # turns the normal times of this hour into directions, one for each line and way to go
-  def directions(times) do
+  # first_trains says when the first train of the day is planned at each {line, platform}
+  def directions(times, first_trains \\ %{}) do
     # where trains go from each platform, sorted so the answer is always the same
     next =
       times |> Enum.sort() |> Map.new(fn {{line, a, b}, normal} -> {{line, a}, {b, normal}} end)
@@ -47,6 +51,8 @@ defmodule Slowronto.Subway.Trips do
         places: platforms |> Enum.with_index() |> Map.new(),
         clock: stops |> Enum.map(&elem(&1, 1)) |> List.to_tuple(),
         gaps: stops |> Enum.map(&elem(&1, 2)) |> List.to_tuple(),
+        # when the first train is planned at each platform, or nil when we do not know
+        opens: platforms |> Enum.map(&first_trains[{line, &1}]) |> List.to_tuple(),
         last: length(platforms) - 1
       }
     end
@@ -162,7 +168,10 @@ defmodule Slowronto.Subway.Trips do
         for(
           {id, {state, time, seen}} <- places,
           state != :coming and now - time <= @parked,
-          do: visit(direction, direction.places[id], time, seen, Map.delete(left, train))
+          place <- [direction.places[id]],
+          # before the first planned train nobody can ride, so that does not count
+          time = opened(direction, place, time, seen),
+          do: visit(direction, place, time, seen, Map.delete(left, train))
         )
         |> Enum.sort(:desc)
 
@@ -174,6 +183,18 @@ defmodule Slowronto.Subway.Trips do
     end
     # some trains have not been anywhere here yet
     |> Enum.reject(&(&1.stops == []))
+  end
+
+  # when a visit started to count, or nil when the train left before the first planned one
+  # trains drive to their first station early and wait there, and that is not a delay
+  defp opened(direction, place, time, seen) do
+    case place && elem(direction.opens, place) do
+      # we do not know when the first one is planned, or it is the other direction
+      nil -> time
+      opens when seen < opens - @early -> nil
+      # it waited until the first planned time, or it left a bit before that
+      opens -> opens |> max(time) |> min(seen)
+    end
   end
 
   # when each train was last at place 1, as a map from train to time
@@ -354,13 +375,18 @@ defmodule Slowronto.Subway.Trips do
   defp wait(direction, trains, parked, from, seen_until) do
     platform = elem(direction.platforms, from)
     normal = elem(direction.gaps, from)
+    # the day starts one normal gap before the first planned train, so that one is on time
+    # nil is when we do not know it, and then every time below stays as it is
+    opens = elem(direction.opens, from)
+    start = opens && opens - normal
 
     # when each train gets or got to this platform
     visits =
       for {{line, _} = train, %{^platform => {state, time, _seen}}} <- trains,
           line == direction.line,
           state != :coming or train not in parked,
-          do: {state, time}
+          # a train from before the start of the day had no passengers
+          do: {state, if(start, do: max(time, start), else: time)}
 
     # the last train that was here, and the next two
     last = for({state, time} <- visits, state != :coming, do: time) |> Enum.max(fn -> nil end)

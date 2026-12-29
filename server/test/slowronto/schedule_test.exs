@@ -32,6 +32,25 @@ defmodule Slowronto.ScheduleTest do
            }
   end
 
+  test "knows when the first train of the day is planned at each platform" do
+    Importer.import_file(ScheduleZip.make(), "v1")
+
+    # the first one leaves at 8:00 and takes 2 minutes to each platform, and A, B and C are in a row
+    first = fn clock -> DateTime.to_unix(toronto("2026-12-23T" <> clock)) end
+
+    expected = %{
+      {"1", "A"} => first.("08:00:00"),
+      {"1", "B"} => first.("08:02:00"),
+      {"1", "C"} => first.("08:04:00")
+    }
+
+    # it is the same all day
+    for now <- ["2026-12-23T06:15:00", "2026-12-23T08:15:00", "2026-12-24T01:15:00"] do
+      {:ok, normal} = Schedule.normal_now(toronto(now))
+      assert normal.first_trains == expected
+    end
+  end
+
   test "saves platforms and their stations but not bus stops" do
     # import it
     version = Importer.import_file(ScheduleZip.make(), "v1")

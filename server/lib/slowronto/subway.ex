@@ -109,7 +109,7 @@ defmodule Slowronto.Subway do
   # finds the delays, this also needs the trains from the last few minutes
   defp measure(info) do
     # each line and way to go
-    directions = Trips.directions(info.times)
+    directions = Trips.directions(info.times, info.first_trains)
     # how long every short trip takes
     trips = info |> remember(directions) |> History.trips(directions) |> only_seen(info.trips)
     # the parts that are slow or have no trains
@@ -160,7 +160,14 @@ defmodule Slowronto.Subway do
           normal
 
         {:error, :no_schedule} ->
-          %{schedule: nil, out_of_date: false, lines: [], names: %{}, times: %{}}
+          %{
+            schedule: nil,
+            out_of_date: false,
+            lines: [],
+            names: %{},
+            times: %{},
+            first_trains: %{}
+          }
       end
 
     # the newest predictions and when they were made, or none

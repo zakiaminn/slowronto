@@ -78,6 +78,26 @@ defmodule Slowronto.Schedule.Normals do
     end)
   end
 
+  # gives back one row for each platform with its first train, for a day with these services
+  # visits and trips look the same as for rides
+  def first_trains(visits, trips, services) do
+    # every time a train is at a platform on this kind of day
+    times =
+      for {trip, _order, stop, arrive} <- visits,
+          {line, service} = Map.fetch!(trips, trip),
+          service in services,
+          do: {{line, stop}, arrive}
+
+    # keep the earliest one for each platform
+    first =
+      Enum.reduce(times, %{}, fn {key, time}, all ->
+        Map.update(all, key, time, &min(&1, time))
+      end)
+
+    # make the rows
+    for {{line, stop}, seconds} <- first, do: %{line: line, stop_id: stop, seconds: seconds}
+  end
+
   # finds the middle value, one odd train cannot move it much
   def median(values) do
     # put them in order
