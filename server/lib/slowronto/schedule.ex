@@ -9,7 +9,7 @@ defmodule Slowronto.Schedule do
 
   # shorter names for the modules we use
   alias Slowronto.Repo
-  alias Slowronto.Schedule.{CityMap, Day, Normal, Stop, Version}
+  alias Slowronto.Schedule.{CityMap, Day, FirstTrain, Normal, Stop, Version}
 
   # the time zone for everything in this project
   @time_zone "America/Toronto"
@@ -67,7 +67,9 @@ defmodule Slowronto.Schedule do
            out_of_date: guessed?,
            lines: lines,
            names: names,
-           times: times(version, day_type, hour)
+           times: times(version, day_type, hour),
+           # when the first train of the day is planned at each platform
+           first_trains: first_trains(version, day_type, day_start(date))
          }}
     end
   end
@@ -83,6 +85,16 @@ defmodule Slowronto.Schedule do
       {{row.line, row.from_stop, row.to_stop},
        %{ride_seconds: row.ride_seconds, gap_seconds: row.gap_seconds}}
     end
+  end
+
+  # a map from {line, platform} to the time of the first planned train, in seconds like the feeds use
+  defp first_trains(version, day_type, day_start) do
+    query =
+      from f in FirstTrain, where: f.version_id == ^version.id and f.day_type == ^day_type
+
+    for row <- Repo.all(query),
+        into: %{},
+        do: {{row.line, row.stop_id}, DateTime.to_unix(day_start) + row.seconds}
   end
 
   # gives back every platform and station in a schedule
@@ -160,11 +172,13 @@ defmodule Slowronto.Schedule do
     early? = Time.compare(DateTime.to_time(local), @day_starts) == :lt
     # pick the service day
     date = if early?, do: Date.add(today, -1), else: today
-    # schedules count from 12 hours before noon, which stays right when the clocks change
-    start = date |> DateTime.new!(~T[12:00:00], @time_zone) |> DateTime.add(-12, :hour)
-    # count the full hours since then
-    {date, div(DateTime.diff(local, start), 3600)}
+    # count the full hours since that day started
+    {date, div(DateTime.diff(local, day_start(date)), 3600)}
   end
+
+  # schedules count from 12 hours before noon, which stays right when the clocks change
+  defp day_start(date),
+    do: date |> DateTime.new!(~T[12:00:00], @time_zone) |> DateTime.add(-12, :hour)
 
   # finds the kind of day for a date, and says if it is a guess
   defp day_type(version, date) do

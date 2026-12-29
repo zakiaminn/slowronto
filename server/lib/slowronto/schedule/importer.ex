@@ -9,7 +9,17 @@ defmodule Slowronto.Schedule.Importer do
 
   # shorter names for the modules we use
   alias Slowronto.Repo
-  alias Slowronto.Schedule.{Day, GtfsFile, Normal, Normals, ServiceDays, Stop, Version}
+
+  alias Slowronto.Schedule.{
+    Day,
+    FirstTrain,
+    GtfsFile,
+    Normal,
+    Normals,
+    ServiceDays,
+    Stop,
+    Version
+  }
 
   # the subway and LRT lines
   @lines ~w(1 2 4 5 6)
@@ -51,7 +61,12 @@ defmodule Slowronto.Schedule.Importer do
     if rides == [] or days == %{}, do: raise("the schedule has no subway trains in it")
 
     # hand back everything we want to save
-    %{days: days, normals: read_normals(days, rides), stops: read_stops(zip, visits)}
+    %{
+      days: days,
+      normals: for_each_kind(days, &Normals.for_services(rides, &1)),
+      first_trains: for_each_kind(days, &Normals.first_trains(visits, trips, &1)),
+      stops: read_stops(zip, visits)
+    }
   end
 
   # makes a map from trip id to its line and service
@@ -75,10 +90,10 @@ defmodule Slowronto.Schedule.Importer do
     end
   end
 
-  # works out the normal times for each kind of day
-  defp read_normals(days, rides) do
+  # makes the rows for each kind of day, make gets the services of that day
+  defp for_each_kind(days, make) do
     for services <- days |> Map.values() |> Enum.uniq(),
-        row <- Normals.for_services(rides, services) do
+        row <- make.(services) do
       # remember which kind of day it is for
       Map.put(row, :day_type, ServiceDays.day_type(services))
     end
@@ -131,10 +146,11 @@ defmodule Slowronto.Schedule.Importer do
       for {date, services} <- schedule.days,
           do: %{date: date, day_type: ServiceDays.day_type(services)}
 
-    # save the three lists
+    # save the four lists
     insert_all(Day, days, version)
     insert_all(Stop, schedule.stops, version)
     insert_all(Normal, schedule.normals, version)
+    insert_all(FirstTrain, schedule.first_trains, version)
 
     # the last day we still care about
     cutoff = Date.add(Date.utc_today(), -@keep_days)
