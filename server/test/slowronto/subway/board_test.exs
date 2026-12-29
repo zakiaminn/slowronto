@@ -7,8 +7,8 @@ defmodule Slowronto.Subway.BoardTest do
   # these tests touch nothing live so they can run beside others
   use ExUnit.Case, async: true
 
-  # a shorter name for the module we test
-  alias Slowronto.Subway.Board
+  # shorter names for the modules we use
+  alias Slowronto.Subway.{Board, Delays, Trips}
 
   # any moment works
   @now 1_000_000
@@ -89,6 +89,41 @@ defmodule Slowronto.Subway.BoardTest do
     trips = [trip("1", [{"A", 60}])]
     assert build(trips: trips, alerts: [alert(:no_service, "1")]).lines == %{"1" => :no_service}
     assert build(trips: trips, alerts: [alert(:no_service, "2")]).lines == %{"1" => :running}
+  end
+
+  test "one closed station does not stop the whole line" do
+    # the alert from December 28 named both platforms of Broadview, and trains went past it all day
+    # a line of four stations, with one platform for each way
+    there = for {a, b} <- [{"A1", "B1"}, {"B1", "C1"}, {"C1", "D1"}], do: {"1", a, b}
+    back = for {a, b} <- [{"D2", "C2"}, {"C2", "B2"}, {"B2", "A2"}], do: {"1", a, b}
+    times = Map.new(there ++ back, &{&1, %{ride_seconds: 90.0, gap_seconds: 150.0}})
+    names = for s <- ~w(A B C D), way <- ~w(1 2), into: %{}, do: {s <> way, "Station #{s}"}
+    directions = Trips.directions(times)
+
+    # the state of the line when an alert names these platforms, the way subway.ex does it
+    state = fn stops ->
+      alerts = [%{effect: :no_service, lines: ["1"], stops: stops}]
+      delays = Delays.find(directions, [], alerts, names)
+
+      build(
+        trips: [trip("1", [{"A1", 60}])],
+        times: times,
+        names: names,
+        alerts: alerts,
+        delays: delays,
+        slowness: Delays.line_slowness(directions, delays),
+        measured: [measured(30)]
+      ).lines["1"]
+    end
+
+    # one station, or two that are not next to each other
+    assert state.(["B1", "B2"]) == :normal
+    assert state.(["B1", "B2", "D1", "D2"]) == :normal
+    # two neighbours, and an alert about the whole line
+    assert state.(["B1", "B2", "C1", "C2"]) == :no_service
+    assert state.([]) == :no_service
+    # platforms we do not know could be anywhere, so we do not say that all is well
+    assert state.(["X"]) == :no_service
   end
 
   test "no trains planned is closed, and no trains seen is no data" do
