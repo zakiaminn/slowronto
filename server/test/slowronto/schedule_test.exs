@@ -51,6 +51,15 @@ defmodule Slowronto.ScheduleTest do
     end
   end
 
+  test "knows which platforms are not the start of a line at any hour" do
+    Importer.import_file(ScheduleZip.make(), "v1")
+    # trains go from A to B to C, so nobody comes to A, also not at an hour without trains
+    for now <- ["2026-12-23T08:15:00", "2026-12-23T06:15:00"] do
+      {:ok, normal} = Schedule.normal_now(toronto(now))
+      assert normal.reached == MapSet.new([{"1", "B"}, {"1", "C"}])
+    end
+  end
+
   test "saves platforms and their stations but not bus stops" do
     # import it
     version = Importer.import_file(ScheduleZip.make(), "v1")

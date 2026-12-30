@@ -30,7 +30,8 @@ defmodule Slowronto.Subway.Trips do
 
   # turns the normal times of this hour into directions, one for each line and way to go
   # first_trains says when the first train of the day is planned at each {line, platform}
-  def directions(times, first_trains \\ %{}) do
+  # all_day has every {line, platform} that trains come to from another one at any hour of the day
+  def directions(times, first_trains \\ %{}, all_day \\ MapSet.new()) do
     # where trains go from each platform, sorted so the answer is always the same
     next =
       times |> Enum.sort() |> Map.new(fn {{line, a, b}, normal} -> {{line, a}, {b, normal}} end)
@@ -53,6 +54,9 @@ defmodule Slowronto.Subway.Trips do
         gaps: stops |> Enum.map(&elem(&1, 2)) |> List.to_tuple(),
         # when the first train is planned at each platform, or nil when we do not know
         opens: platforms |> Enum.map(&first_trains[{line, &1}]) |> List.to_tuple(),
+        # true when the first platform is not the real end of the line, only the first one this hour
+        # early in the morning that is Sheppard West, where trains come out of the yard
+        inside?: start in all_day,
         last: length(platforms) - 1
       }
     end
@@ -266,7 +270,9 @@ defmodule Slowronto.Subway.Trips do
         # where it was first
         {time, place} = Enum.min(stops),
         # a run from the start of the line can begin at place 1, because the first one is left out
-        place > 1 and place < direction.last,
+        # but when the line really starts further back, trains can join at those two as well
+        place > 1 or direction.inside?,
+        place < direction.last,
         now - time <= @joined,
         uniq: true,
         do: place

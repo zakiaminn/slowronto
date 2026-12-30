@@ -109,7 +109,7 @@ defmodule Slowronto.Subway do
   # finds the delays, this also needs the trains from the last few minutes
   defp measure(info) do
     # each line and way to go
-    directions = Trips.directions(info.times, info.first_trains)
+    directions = Trips.directions(info.times, info.first_trains, info.reached)
     # how long every short trip takes
     trips = info |> remember(directions) |> History.trips(directions) |> only_seen(info.trips)
     # the parts that are slow or have no trains
@@ -166,7 +166,8 @@ defmodule Slowronto.Subway do
             lines: [],
             names: %{},
             times: %{},
-            first_trains: %{}
+            first_trains: %{},
+            reached: MapSet.new()
           }
       end
 

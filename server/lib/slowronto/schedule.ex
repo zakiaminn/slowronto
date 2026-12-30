@@ -56,7 +56,7 @@ defmodule Slowronto.Schedule do
         # the kind of day it is, and if we had to guess
         {day_type, guessed?} = day_type(version, date)
         # every line, and the station of each platform
-        %{lines: lines, names: names} = fixed_parts(version)
+        %{lines: lines, names: names, reached: reached} = fixed_parts(version)
 
         # hand back the answer
         {:ok,
@@ -67,6 +67,8 @@ defmodule Slowronto.Schedule do
            out_of_date: guessed?,
            lines: lines,
            names: names,
+           # the platforms trains come to from another one at any time, so not the real ends of a line
+           reached: reached,
            times: times(version, day_type, hour),
            # when the first train of the day is planned at each platform
            first_trains: first_trains(version, day_type, day_start(date))
@@ -157,6 +159,8 @@ defmodule Slowronto.Schedule do
       lines: pairs |> Enum.map(fn {line, _from, _to} -> line end) |> Enum.uniq() |> Enum.sort(),
       # the station of each platform
       names: CityMap.station_names(stops),
+      # every {line, platform} that trains come to from another one
+      reached: MapSet.new(pairs, fn {line, _from, to} -> {line, to} end),
       # the map, with a number so browsers can see when there is a new one
       map: stops |> CityMap.build(pairs) |> Map.put(:schedule, version.id)
     }
