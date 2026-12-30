@@ -232,12 +232,13 @@ defmodule Slowronto.Subway.DelaysTest do
     assert Enum.all?(extras, &(abs(&1) < 60))
   end
 
-  # a morning where trains start at P6 every few minutes, and the feed only has them after they left
+  # a morning where trains start at one platform every few minutes, and the feed only has them after they left
   # the first train from P0 is in the feed the whole time, so it looks like the only one that comes
-  defp first_trains(minutes, joins) do
-    directions = MadeUpLine.directions()
+  defp first_trains(minutes, joins, platform \\ 6, directions \\ MadeUpLine.directions()) do
     # each train, the platform it starts at, the minute it leaves and the minute the feed has it
-    trains = [{"far", 0, 45, 0} | for(leaves <- joins, do: {"join #{leaves}", 6, leaves, leaves})]
+    trains = [
+      {"far", 0, 45, 0} | for(leaves <- joins, do: {"join #{leaves}", platform, leaves, leaves})
+    ]
 
     history =
       for half <- 0..(minutes * 2), minute = half / 2, reduce: History.new() do
@@ -262,8 +263,8 @@ defmodule Slowronto.Subway.DelaysTest do
       end
 
     trips = History.trips(history, directions)
-    # the ride after P6 has to be measured, or finding nothing would mean nothing
-    assert Enum.any?(trips, &(&1.from >= 6 and &1.extra != nil))
+    # the ride after that platform has to be measured, or finding nothing would mean nothing
+    assert Enum.any?(trips, &(&1.from >= platform and &1.extra != nil))
     Delays.find(directions, trips, [])
   end
 
@@ -271,6 +272,18 @@ defmodule Slowronto.Subway.DelaysTest do
     # one every 6 minutes, like at Wilson on Sunday, December 27
     for minutes <- 15..50//5,
         do: assert(first_trains(minutes, Enum.to_list(0..42//6)) == [])
+  end
+
+  test "trains can also join at the first platform when that is not the real end of the line" do
+    # like at Sheppard West on Tuesday, December 29, before the trains from Finch got there
+    joins = Enum.to_list(0..42//6)
+    # at another hour trains come to P0 from further back
+    inside = Trips.directions(MadeUpLine.times(), %{}, MapSet.new([{"1", "P0"}]))
+    for minutes <- 15..40//5, do: assert(first_trains(minutes, joins, 0, inside) == [])
+    # at the real end of a line the feed has every train, so there the long gap is believed
+    assert first_trains(20, joins, 0) != []
+    # and when nobody comes for a long time it is still found
+    assert [_ | _] = first_trains(35, [0, 6], 0, inside)
   end
 
   test "a long gap is still found where trains join in the middle of the line" do

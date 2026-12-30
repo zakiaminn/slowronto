@@ -93,7 +93,7 @@ defmodule ReplaySubway do
     with nil <- Process.get(hour) do
       {:ok, normal} = Schedule.normal_now(DateTime.from_unix!(at))
       Process.put({:names, :all}, normal.names)
-      directions = Trips.directions(normal.times, normal.first_trains)
+      directions = Trips.directions(normal.times, normal.first_trains, normal.reached)
       Process.put(hour, directions)
       directions
     end
